@@ -1,0 +1,24 @@
+import streamlit as st;
+
+
+
+
+
+
+def main():
+  st.header("This is header")
+  name=st.text_input("hello")
+
+  st.button("Display My name",type='primary',key="btn1")
+
+  if st.button("Display HEllO",type="primary",key="btn2"):
+    print("Hello",name);
+
+  st.markdown("""
+  <h1>hello</h1>
+  """,unsafe_allow_html=True);
+
+
+main()
+
+
