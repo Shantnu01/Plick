@@ -82,7 +82,8 @@ def style_base_layout():
                 
 
             div.stButton > button,
-            div.stButton > button[kind="primary"] {
+            div.stButton > button[kind="primary"],
+            div[data-testid="stTextInput"] button {
                 border-radius: 1.5rem !important;
                 background-color: #5865F2 !important;
                 color: white !important;
