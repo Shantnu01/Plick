@@ -11,14 +11,14 @@ def home_screen():
 
   with col1:
     st.markdown("<h2 style='color: black;'>I'm Teacher</h2>", unsafe_allow_html=True)
-    st.image("https://i.ibb.co/MxK2RQY5/Studying-rafiki.png",width=160)
+    st.image("https://i.ibb.co/VcJYfkVf/Mathematics-bro.png",width=160)
     if st.button('Teacher Portal', type="primary", icon=":material/arrow_outward:", icon_position="right"):
       st.session_state['login_type']='teacher'
       st.rerun()
 
   with col2:
     st.markdown("<h2 style='color: black;'>I'm Student</h2>", unsafe_allow_html=True)
-    st.image("https://i.ibb.co/VcJYfkVf/Mathematics-bro.png",width=160)
+    st.image("https://i.ibb.co/MxK2RQY5/Studying-rafiki.png",width=160)
      
     if st.button('Student Portal', type="primary", icon=":material/arrow_outward:", icon_position="right"):
         st.session_state['login_type']='student'
