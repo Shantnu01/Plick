@@ -12,23 +12,24 @@ from src.errors.handlers import format_validation_error
 from src.schemas import LoginInput, StudentRegisterInput, TeacherRegisterInput
 
 
+# hash password with bcrypt (used in database/db.py)
 def hash_pass(pwd: str) -> str:
     return bcrypt.hashpw(pwd.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
 
+# check password against bcrypt hash (used in _login_user)
 def verify_pass(pwd: str, hashed: str) -> bool:
-    """Verify a plaintext password against a bcrypt hash."""
     try:
         return bcrypt.checkpw(pwd.encode("utf-8"), hashed.encode("utf-8"))
     except Exception:
         return False
 
 
+# shared signup logic (used in register_teacher, register_student)
 def _register_user(
     role: str,
     data: TeacherRegisterInput | StudentRegisterInput,
 ) -> tuple[bool, str]:
-    """Create a teacher or student account from a validated Pydantic model."""
     table_name = "teachers" if role == "teacher" else "students"
     if check_existence(table_name, data.username):
         return False, "Username already exists."
@@ -36,16 +37,23 @@ def _register_user(
     if role == "teacher":
         ok, result = create_teacher(data.username, data.password, data.name)
     else:
-        roll_no = data.roll_no if isinstance(data, StudentRegisterInput) else None
-        ok, result = create_student(data.username, data.password, data.name, roll_no=roll_no)
+        ok, result = create_student(
+            data.username,
+            data.password,
+            data.name,
+            roll_no=data.roll_no,
+            student_class=data.student_class,
+            section=data.section,
+            subject_ids=data.subject_ids,
+        )
 
     if not ok:
         return False, str(result)
     return True, f"{role.capitalize()} account registered successfully!"
 
 
+# shared login logic (used in login_teacher, login_student)
 def _login_user(role: str, data: LoginInput) -> tuple[bool, dict | str]:
-    """Authenticate a teacher or student from a validated `LoginInput` model."""
     user = (
         get_teacher_by_username(data.username)
         if role == "teacher"
@@ -58,17 +66,18 @@ def _login_user(role: str, data: LoginInput) -> tuple[bool, dict | str]:
     if not stored_hash or not verify_pass(data.password, stored_hash):
         return False, "Invalid username or password."
 
+    # remove password before saving user in session
     safe_user = {k: v for k, v in user.items() if k != "password"}
     return True, safe_user
 
 
+# teacher signup (used in screens/teacher_screen.py)
 def register_teacher(
     username: str,
     name: str,
     password: str,
     confirm_password: str,
 ) -> tuple[bool, str]:
-    """Validate incoming data with Pydantic and register a new teacher."""
     try:
         data = TeacherRegisterInput(
             username=username,
@@ -82,8 +91,8 @@ def register_teacher(
     return _register_user("teacher", data)
 
 
+# teacher login (used in screens/teacher_screen.py)
 def login_teacher(username: str, password: str) -> tuple[bool, dict | str]:
-    """Validate incoming data with Pydantic and authenticate a teacher."""
     try:
         data = LoginInput(username=username, password=password)
     except ValidationError as e:
@@ -92,14 +101,17 @@ def login_teacher(username: str, password: str) -> tuple[bool, dict | str]:
     return _login_user("teacher", data)
 
 
+# student signup (used in screens/student_screen.py)
 def register_student(
     username: str,
     name: str,
     password: str,
     confirm_password: str,
     roll_no: str | None = None,
+    student_class: int | None = None,
+    section: str | None = None,
+    subject_ids: list[int] | None = None,
 ) -> tuple[bool, str]:
-    """Validate incoming data with Pydantic and register a new student."""
     try:
         data = StudentRegisterInput(
             username=username,
@@ -107,6 +119,9 @@ def register_student(
             password=password,
             confirm_password=confirm_password,
             roll_no=roll_no,
+            student_class=student_class,
+            section=section,
+            subject_ids=subject_ids or [],
         )
     except ValidationError as e:
         return False, format_validation_error(e)
@@ -114,8 +129,8 @@ def register_student(
     return _register_user("student", data)
 
 
+# student login (used in screens/student_screen.py)
 def login_student(username: str, password: str) -> tuple[bool, dict | str]:
-    """Validate incoming data with Pydantic and authenticate a student."""
     try:
         data = LoginInput(username=username, password=password)
     except ValidationError as e:

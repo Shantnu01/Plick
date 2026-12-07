@@ -22,3 +22,5 @@ streamlit
 
 
 
+librosa  #for preprocessing of the voice
+resemblyzer #used for genrate embedding mostly

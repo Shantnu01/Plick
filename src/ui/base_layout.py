@@ -83,7 +83,8 @@ def style_base_layout():
 
             div.stButton > button,
             div.stButton > button[kind="primary"],
-            div[data-testid="stTextInput"] button {
+            div[data-testid="stTextInput"] button,
+            div[data-testid="stCameraInput"] button {
                 border-radius: 1.5rem !important;
                 background-color: #5865F2 !important;
                 color: white !important;
@@ -112,6 +113,12 @@ def style_base_layout():
 
             div.stButton > button:hover {
                 transform: scale(1.05) !important;
+            }
+
+            div[data-testid="stCameraInput"] video,
+            div[data-testid="stCameraInput"] img {
+                width: 100% !important;
+                object-fit: cover !important;
             }
         </style>  
 

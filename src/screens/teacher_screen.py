@@ -8,13 +8,21 @@ from src.auth.login import login_teacher, register_teacher
 def teacher_screen():
     style_background_dashboard()
     style_base_layout()
-    if "teacher_login_type" not in st.session_state or st.session_state.teacher_login_type == "login":
+    if st.session_state.get("teacher_user") and  st.session_state.teacher_login_type=="logged in":
+        teacher_dashboard()
+    elif "teacher_login_type" not in st.session_state or st.session_state.teacher_login_type == "login":
         teacher_screen_login()
     elif st.session_state.teacher_login_type == "register":
         teacher_screen_register()
 
 
     
+
+def teacher_dashboard():
+    style_background_dashboard()
+    style_base_layout()
+    header_dashboard()
+    st.header("Hello teacher");
 
 
 def teacher_screen_login():
@@ -45,6 +53,7 @@ def teacher_screen_login():
             ok,result = login_teacher(teacher_username,teacher_pass)
             if ok:
                 st.session_state["teacher_user"] = result
+                st.session_state.teacher_login_type="logged in"
                 st.toast("Welcome",icon="🫣")
                 st.success(f"Welcome ,{result['name']}!")
                 st.rerun()
