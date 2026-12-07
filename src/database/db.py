@@ -21,7 +21,7 @@ def check_existence(table_name: str, username: str) -> dict | None:
         return None
 
 
-# insert teacher or student row (used in create_teacher, create_student)
+# insert teacher or student row (used in teacher_db.py, db.py)
 def _create_user(record: UserDBCreate) -> tuple[bool, dict | str]:
     if check_existence(record.table_name, record.username):
         return False, "Username already exists."
@@ -35,28 +35,6 @@ def _create_user(record: UserDBCreate) -> tuple[bool, dict | str]:
         return False, handle_db_error(e)
 
 
-# get teacher by username (used in auth/login.py)
-def get_teacher_by_username(username: str) -> dict | None:
-    return check_existence("teachers", username)
-
-
-# create teacher in db (used in auth/login.py)
-def create_teacher(username: str, password: str, name: str) -> tuple[bool, dict | str]:
-    from src.auth.login import hash_pass  # local import avoids circular import
-
-    try:
-        record = UserDBCreate(
-            table_name="teachers",
-            username=username,
-            password=hash_pass(password),
-            name=name,
-        )
-    except ValidationError as e:
-        return False, format_validation_error(e)
-
-    return _create_user(record)
-
-
 # get student by username (used in auth/login.py)
 def get_student_by_username(username: str) -> dict | None:
     return check_existence("students", username)
@@ -66,6 +44,13 @@ def get_student_by_username(username: str) -> dict | None:
 def save_student_embedding(username, embedding):
     supabase.table("students").update({
         "face_embedding": embedding.tolist()
+    }).eq("username", username).execute()
+
+
+# save 256d voice vector for student (used in voice registration)
+def save_student_voice_embedding(username, embedding):
+    supabase.table("students").update({
+        "voice_embedding": embedding
     }).eq("username", username).execute()
 
 
@@ -86,14 +71,6 @@ def find_class_students(embeddings, student_class, section, subject_id):
         "target_section": section,
         "target_subject_id": subject_id,
     }).execute()
-    return res.data or []
-
-
-# bulk insert attendance rows in 1 call
-def save_attendance_bulk(records):
-    if not records:
-        return []
-    res = supabase.table("attendance").insert(records).execute()
     return res.data or []
 
 
@@ -129,3 +106,7 @@ def create_student(
 def get_all_students():
     response = supabase.table('student').select("*").execute()
     return response.data
+
+
+
+

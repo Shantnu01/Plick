@@ -4,8 +4,10 @@ from pydantic import ValidationError
 from src.database.db import (
     check_existence,
     create_student,
-    create_teacher,
     get_student_by_username,
+)
+from src.database.teacher_db import (
+    create_teacher,
     get_teacher_by_username,
 )
 from src.errors.handlers import format_validation_error

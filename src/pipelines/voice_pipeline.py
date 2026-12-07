@@ -16,6 +16,15 @@ def load_voice_encoder():
   return VoiceEncoder()
 
 
+# check audio length is within max_seconds (used in screens/student_screen.py)
+def is_audio_valid(audio_bytes, max_seconds=10):
+  try:
+    audio, sr = librosa.load(io.BytesIO(audio_bytes), sr=16000)
+    return (len(audio) / sr) <= max_seconds
+  except Exception:
+    return False
+
+
 def get_voice_embedding(audio_bytes):
   try:
     encoder =load_voice_encoder()
@@ -57,7 +66,7 @@ def process_bulk_audio(audio_bytes, candidates_dict, threshold=0.65):
     try:
       encoder=load_voice_encoder()
 
-      audio,sr =librosa.load(io.BytesIO(), sr=16000)
+      audio,sr =librosa.load(io.BytesIO(audio_bytes), sr=16000)
       # The function detects the non-silent portions and returns their starting and ending sample indices.
       segments=librosa.effects.split(audio,top_db=30)
 
@@ -65,7 +74,7 @@ def process_bulk_audio(audio_bytes, candidates_dict, threshold=0.65):
 
       for start ,end in segments:
 
-        if(end-start)<sr*0.5:
+        if (end-start)<sr*0.5:
           continue
 
         segment_audio = audio[start:end]
@@ -82,6 +91,7 @@ def process_bulk_audio(audio_bytes, candidates_dict, threshold=0.65):
     except Exception as e:
       st.error('Bulk process  error')
       return {}
+    
     
     
 
