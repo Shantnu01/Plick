@@ -29,32 +29,61 @@ def create_teacher(username: str, password: str, name: str) -> tuple[bool, dict 
 
 
 # create a subject for a teacher (used in screens/teacher_screen.py)
-def create_subject(teacher_id, name, subject_code, student_class, section, day_order, time_slot):
+def create_subject(teacher_id, name, code, student_class, section):
     try:
         res = supabase.table("subjects").insert({
             "teacher_id": teacher_id,
             "name": name.strip(),
-            "subject_code": subject_code.strip().upper(),
+            "code": code.strip().upper(),
             "class": int(student_class),
             "section": section.strip().upper(),
-            "day_order": int(day_order),
-            "time_slot": str(time_slot).strip(),
         }).execute()
         return True, res.data or []
     except Exception as e:
         return False, handle_db_error(e, "Create subject")
 
 
-# get all subjects for a teacher, optionally filtered by day_order (used in screens/teacher_screen.py)
-def get_teacher_subjects(teacher_id, day_order=None):
+# add a day_order + time_slot to an existing subject (used in screens/teacher_screen.py)
+def add_subject_slot(subject_id, day_order, time_slot):
     try:
-        q = supabase.table("subjects").select("*").eq("teacher_id", teacher_id)
-        if day_order is not None:
-            q = q.eq("day_order", int(day_order))
-        res = q.execute()
+        res = supabase.table("subject_slots").insert({
+            "subject_id": subject_id,
+            "day_order": int(day_order),
+            "time_slot": str(time_slot).strip(),
+        }).execute()
+        return True, res.data or []
+    except Exception as e:
+        return False, handle_db_error(e, "Add subject slot")
+
+
+# get all subjects for a teacher with their slots (used in screens/teacher_screen.py)
+def get_teacher_subjects(teacher_id):
+    try:
+        res = (
+            supabase.table("subjects")
+            .select("*, subject_slots(slot_id, day_order, time_slot)")
+            .eq("teacher_id", teacher_id)
+            .execute()
+        )
         return res.data or []
     except Exception as e:
         print(handle_db_error(e, "Fetch subjects"))
+        return []
+
+
+# get teacher's scheduled slots for a specific day_order (used in screens/teacher_screen.py)
+def get_teacher_slots_by_day(teacher_id, day_order):
+    try:
+        res = (
+            supabase.table("subject_slots")
+            .select("slot_id, day_order, time_slot, subjects!inner(*)")
+            .eq("day_order", int(day_order))
+            .eq("subjects.teacher_id", teacher_id)
+            .execute()
+        )
+        return res.data or []
+    except Exception as e:
+        print(handle_db_error(e, "Fetch day slots"))
         return []
 
 
@@ -90,17 +119,33 @@ def save_attendance_bulk(records):
         return False, handle_db_error(e, "Save attendance")
 
 
-# returns attendance for that subject (used in screens/teacher_screen.py)
-def get_attendance_for_subject(subject_id, attendance_date):
+# returns attendance for that subject and slot (used in screens/teacher_screen.py)
+def get_attendance_for_subject(subject_id, attendance_date, hour=1):
     try:
         res = (
             supabase.table("attendance")
             .select("student_id, is_present")
             .eq("subject_id", subject_id)
             .eq("attendance_date", str(attendance_date))
+            .eq("hour", int(hour))
             .execute()
         )
         return {row["student_id"]: row["is_present"] for row in (res.data or [])}
     except Exception as e:
         print(handle_db_error(e, "Fetch attendance"))
         return {}
+
+
+def get_attendance_records(teacher_id):
+    try:
+        res = (
+            supabase.table("attendance")
+            .select("attendance_date, is_present, subjects(name, code, class, section)")
+            .eq("teacher_id", teacher_id)
+            .execute()
+        )
+        return res.data or []
+    except Exception as e:
+        print(handle_db_error(e, "Fetch attendance records"))
+        return []
+    

@@ -108,5 +108,63 @@ def get_all_students():
     return response.data
 
 
+# enroll a student into a subject by code, checking class & section (used in dialog_enroll.py)
+def enroll_student_by_code(student_id, student_class, section, code):
+    try:
+        clean_code = code.strip().upper()
+        sub_res = (
+            supabase.table("subjects")
+            .select("*")
+            .eq("code", clean_code)
+            .eq("class", student_class)
+            .eq("section", section)
+            .maybe_single()
+            .execute()
+        )
+        sub = sub_res.data if sub_res else None
+        if not sub:
+            return False, "No matching subject found for your class and section."
+
+        stu_res = (
+            supabase.table("students")
+            .select("subject_ids")
+            .eq("student_id", student_id)
+            .maybe_single()
+            .execute()
+        )
+        current_ids = (stu_res.data or {}).get("subject_ids") or []
+        if sub["subject_id"] in current_ids:
+            return False, "Already enrolled in this subject."
+
+        updated_ids = current_ids + [sub["subject_id"]]
+        supabase.table("students").update({"subject_ids": updated_ids}).eq("student_id", student_id).execute()
+        return True, updated_ids
+    except Exception as e:
+        return False, handle_db_error(e, "Enroll subject")
 
 
+# get all subjects a student is enrolled in (used in student_screen.py)
+def get_student_subjects(subject_ids):
+    if not subject_ids:
+        return []
+    try:
+        res = supabase.table("subjects").select("*").in_("subject_id", subject_ids).execute()
+        return res.data or []
+    except Exception as e:
+        print(handle_db_error(e, "Fetch student subjects"))
+        return []
+
+
+# get attendance history for a student (used in student_screen.py)
+def get_student_attendance(student_id):
+    try:
+        res = (
+            supabase.table("attendance")
+            .select("attendance_date, is_present, subject_id, subjects(name, code, class, section)")
+            .eq("student_id", student_id)
+            .execute()
+        )
+        return res.data or []
+    except Exception as e:
+        print(handle_db_error(e, "Fetch student attendance"))
+        return []

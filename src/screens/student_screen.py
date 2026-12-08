@@ -6,8 +6,16 @@ import streamlit as st
 from src.auth.login import login_student, register_student
 from src.components.footer import footer_dashboard
 from src.components.header import header_dashboard
+import pandas as pd
+
+from src.components.dialog_enroll import enroll_subject_dialog
+
+from src.components.subject_card import subject_card
 from src.database.db import (
     find_student_by_face,
+    get_student_attendance,
+    get_student_by_username,
+    get_student_subjects,
     save_student_embedding,
     save_student_voice_embedding,
 )
@@ -36,12 +44,108 @@ def student_dashboard():
     with c1:
         header_dashboard()
     with c2:
-        if st.button("Logout", type="secondary", key="student_logout_btn"):
+        st.subheader(f"Welcome, {student['name']}")
+        if st.button("Logout", type="secondary", key="student_logout_btn", shortcut="control+backspace"):
             del st.session_state["student_data"]
+            st.session_state.student_login_type = "login"
             st.rerun()
 
-    st.header(f"Welcome, {student['name']}")
+    st.space()
+
+    if "current_student_tab" not in st.session_state:
+        st.session_state.current_student_tab = "subjects"
+
+    t1, t2 = st.columns(2)
+    with t1:
+        b1 = "primary" if st.session_state.current_student_tab == "subjects" else "tertiary"
+        if st.button("My Subjects & Attendance", type=b1, width="stretch", icon=":material/book_ribbon:"):
+            st.session_state.current_student_tab = "subjects"
+            st.rerun()
+    with t2:
+        b2 = "primary" if st.session_state.current_student_tab == "biometrics" else "tertiary"
+        if st.button("Update Face & Voice", type=b2, width="stretch", icon=":material/face:"):
+            st.session_state.current_student_tab = "biometrics"
+            st.rerun()
+
+    st.divider()
+
+    if st.session_state.current_student_tab == "subjects":
+        student_tab_subjects(student)
+    else:
+        student_tab_biometrics(student)
+
     footer_dashboard()
+
+
+def student_tab_subjects(student):
+    c1, c2 = st.columns(2, vertical_alignment="center")
+    with c1:
+        st.header("My Subjects")
+    with c2:
+        if st.button("Join Subject", type="primary", icon=":material/add:", width="stretch"):
+            enroll_subject_dialog()
+
+    subjects = get_student_subjects(student.get("subject_ids") or [])
+    records = get_student_attendance(student["student_id"])
+
+    if not subjects:
+        st.info("You haven't joined any subjects yet. Click Join Subject above!")
+        return
+
+    for sub in subjects:
+        sub_logs = [r for r in records if r["subject_id"] == sub["subject_id"]]
+        total = len(sub_logs)
+        present = sum(1 for r in sub_logs if r["is_present"])
+        pct = f"{round((present / total) * 100)}%" if total else "0%"
+
+        stats = [
+            ("✅", "Present", present),
+            ("📅", "Total Classes", total),
+            ("📊", "Attendance", pct),
+        ]
+        subject_card(name=sub["name"], code=sub["code"], section=sub["section"], stats=stats)
+
+    if records:
+        st.divider()
+        st.subheader("Attendance History")
+        rows = [
+            {
+                "Date": r["attendance_date"],
+                "Subject": (r.get("subjects") or {}).get("name", "-"),
+                "Code": (r.get("subjects") or {}).get("code", "-"),
+                "Status": "✅ Present" if r["is_present"] else "❌ Absent",
+            }
+            for r in records
+        ]
+        df = pd.DataFrame(rows).sort_values(by="Date", ascending=False)
+        st.dataframe(df, width="stretch", hide_index=True)
+
+
+def student_tab_biometrics(student):
+    st.header("Update Face & Voice")
+
+    face_photo = st.camera_input("Update FaceID photo", key="dash_face")
+    if st.button("Save New Face", type="primary", disabled=not face_photo):
+        img = np.array(Image.open(face_photo).convert("RGB"))
+        faces = get_face_embedding(img)
+        if len(faces) == 1:
+            save_student_embedding(student["username"], faces[0])
+            st.success("FaceID updated!")
+        else:
+            st.error("Please show exactly 1 face in the photo.")
+
+    st.divider()
+
+    voice_audio = st.audio_input("Update Voice (max 10 sec)", key="dash_voice")
+    if st.button("Save New Voice", type="secondary", disabled=not voice_audio):
+        voice_bytes = voice_audio.getvalue()
+        if not is_audio_valid(voice_bytes, max_seconds=10):
+            st.error("Voice recording must be 10 seconds or less.")
+        else:
+            emb = get_voice_embedding(voice_bytes)
+            if emb is not None:
+                save_student_voice_embedding(student["username"], emb)
+                st.success("Voice updated!")
 
 
 def student_screen_login():
@@ -98,6 +202,8 @@ def student_screen_faceid():
     st.header("Login with FaceID", text_alignment="center")
     st.space()
 
+    
+
     photo_source = st.camera_input("Position your face in the center")
     if photo_source:
         img = np.array(Image.open(photo_source).convert("RGB"))
@@ -117,6 +223,9 @@ def student_screen_faceid():
                     st.session_state["user_role"] = "student"
                     st.session_state["student_data"] = student
                     st.toast(f"Welcome back, {student['name']}!")
+                    
+                    full_student = get_student_by_username(student["username"]) or student
+                    st.session_state["student_data"] = full_student
                     time.sleep(1)
                     st.rerun()
                 else:

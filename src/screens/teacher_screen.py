@@ -4,10 +4,26 @@ from src.components.header import header_dashboard
 from src.ui.base_layout import style_background_dashboard,style_base_layout
 from src.components.footer import footer_dashboard
 from src.auth.login import login_teacher, register_teacher
-from src.database.teacher_db import get_teacher_subjects,create_subject,get_enrolled_students,save_attendance_bulk,get_attendance_for_subject
+from src.components.subject_card import subject_card
+from src.components.dialog_share_subject import share_subject_dialog
+from src.database.teacher_db import (
+    add_subject_slot,
+    create_subject,
+    get_attendance_for_subject,
+    get_attendance_records,
+    get_enrolled_students,
+    get_teacher_slots_by_day,
+    get_teacher_subjects,
+    save_attendance_bulk,
+)
+
+from src.components.subject_card import subject_card
+from src.components.dialog_share_subject import share_subject_dialog
 
 from src.pipelines.face_pipeline import predict_attendance
 from src.pipelines.voice_pipeline import process_bulk_audio
+import pandas as pd 
+
 
 import numpy as np
 from PIL import Image
@@ -75,8 +91,35 @@ def teacher_dashboard():
 
 
 def teacher_tab_attendance_records():
-    st.info("Attendance Records coming soon.")
+    teacher_id=st.session_state.teacher_data["teacher_id"]
+    st.header("Attendance Records")
 
+    rows = get_attendance_records(teacher_id)
+    if not rows:
+        st.info("No attendance records found yet.")
+        return
+
+    data = []
+    for r in rows:
+        sub = r.get("subjects") or {}
+        data.append({
+            "Date": r["attendance_date"],
+            "Subject": sub.get("name", "-"),
+            "Code": sub.get("code", "-"),
+            "Class": f"{sub.get('class', '-')}-{sub.get('section', '-')}",
+            "is_present": bool(r.get("is_present", False)),
+        })
+
+    df = pd.DataFrame(data)
+    summary = (
+        df.groupby(["Date", "Subject", "Code", "Class"])
+        .agg(Present=("is_present", "sum"), Total=("is_present", "count"))
+        .reset_index()
+        .sort_values(by="Date", ascending=False)
+    )
+    summary["Stats"] = "✅ " + summary["Present"].astype(str) + " / " + summary["Total"].astype(str)
+
+    st.dataframe(summary[["Date", "Subject", "Code", "Class", "Stats"]], width="stretch", hide_index=True)
 
 
 
@@ -115,13 +158,7 @@ def teacher_screen_login():
                 st.success(f"Welcome ,{result['name']}!")
                 st.rerun()
             else:
-                st.error(result)
-            
-
-       
-
-            
-           
+                st.error(result)           
 
     with btnc2:
         if st.button('Register Instead', type="primary", icon=':material/passkey:', width='stretch'):
@@ -186,42 +223,81 @@ def teacher_screen_register():
 
 
 def teacher_tab_manage_subjects():
-    data=st.session_state.teacher_data
-    teacher_id=data["teacher_id"]
+    data = st.session_state.teacher_data
+    teacher_id = data["teacher_id"]
 
     st.header("Manage Subjects")
 
     with st.form("create_subject_form"):
-        c1,c2 =st.columns(2)
-
+        c1, c2 = st.columns(2)
         with c1:
-            name=st.text_input("Subject Name",placeholder="Mathematics")
-            student_class=st.number_input("Class",placeholder="1",max_value=12,min_value=1,step=1)
-            day_order=st.selectbox("Day Order",[1,2,3,4,5,6])
-        with  c2:
-            subject_code =st.text_input("Subject Code",placeholder="CS101")
-            section = st.text_input("Section",placeholder="A")
-            time_slot=st.time_input("Time Slot")
+            name = st.text_input("Subject Name", placeholder="Mathematics")
+            student_class = st.number_input("Class", min_value=1, max_value=12, step=1)
+        with c2:
+            code = st.text_input("Subject Code", placeholder="MATH101")
+            section = st.text_input("Section", placeholder="A")
 
-        if st.form_submit_button("Create Subject",type="primary"):
-            if not name.strip() or not subject_code.strip() or not section.strip() or not time_slot:
+        if st.form_submit_button("Create Subject", type="primary"):
+            if not name.strip() or not code.strip() or not section.strip():
                 st.error("All fields are required.")
             else:
-                formatted_time = time_slot.strftime("%I:%M %p")
-                ok, res = create_subject(teacher_id, name, subject_code, int(student_class), section, day_order, formatted_time)
+                ok, res = create_subject(teacher_id, name, code, int(student_class), section)
                 if ok:
                     st.success("Subject Created")
                     st.rerun()
                 else:
                     st.error(res)
+
+    subjects = get_teacher_subjects(teacher_id)
+    if subjects:
+        st.divider()
+        st.subheader("Add Class Timing (Day Order & Time)")
+        with st.form("add_slot_form"):
+            c1, c2, c3 = st.columns(3)
+            with c1:
+                picked = st.selectbox(
+                    "Subject",
+                    subjects,
+                    format_func=lambda s: f"{s['name']} ({s['class']}-{s['section']})",
+                )
+            with c2:
+                day_order = st.selectbox("Day Order", [1, 2, 3, 4, 5, 6])
+            with c3:
+                time_slot = st.time_input("Time Slot")
+
+            if st.form_submit_button("Add Slot", type="secondary"):
+                ok, res = add_subject_slot(picked["subject_id"], day_order, time_slot.strftime("%I:%M %p"))
+                if ok:
+                    st.success("Slot Added")
+                    st.rerun()
+                else:
+                    st.error(res)
+
     st.divider()
     st.subheader("Your Subjects")
-    subjects=get_teacher_subjects(teacher_id)
     if not subjects:
         st.info("No subjects created yet.")
-        return 
+        return
+
     for sub in subjects:
-        st.write(f"**{sub['name']} ({sub['subject_code']})** — Class {sub['class']}-{sub['section']} | Day Order {sub['day_order']} | {sub['time_slot']}")
+        slots = sub.get("subject_slots") or []
+        slot_text = ", ".join(f"Day {sl['day_order']} ({sl['time_slot']})" for sl in slots) or "No slots yet"
+        stats = [
+            ("🏫", "Class", f"{sub['class']}-{sub['section']}"),
+            ("📅", "Schedule", slot_text),
+        ]
+
+        def share_btn(s=sub):
+            if st.button(f"Share Code: {s['code']}", key=f"share_{s['subject_id']}", icon=":material/share:", type="secondary", width="stretch"):
+                share_subject_dialog(s["name"], s["code"])
+
+        subject_card(
+            name=sub["name"],
+            code=sub["code"],
+            section=sub["section"],
+            stats=stats,
+            footer_callback=share_btn,
+        )
 
 
 def can_edit_attendance(att_date):
@@ -243,24 +319,27 @@ def teacher_tab_take_attendance():
     with c2:
         day_order=st.selectbox("Day Order",[1,2,3,4,5,6])
 
-    subjects =get_teacher_subjects(teacher_id,day_order)
+    slots = get_teacher_slots_by_day(teacher_id, day_order)
 
-    if not subjects:
-        st.info("No subject created yet!")
+    if not slots:
+        st.info("No classes scheduled for this Day Order.")
         return
-    for sub in subjects:
-        label = f"{sub['name']} | Class {sub['class']}-{sub['section']} | {sub['time_slot']}"
-        if st.button(label, key=f"pick_{sub['subject_id']}", width="stretch"):
-            st.session_state["subject_selected"]=sub
-            saved=get_attendance_for_subject(sub["subject_id"],att_date)
-            st.session_state["present_set"]={sid for sid,ok in saved.items() if ok}
+
+    for slot in slots:
+        sub = slot["subjects"]
+        label = f"{sub['name']} | Class {sub['class']}-{sub['section']} | {slot['time_slot']}"
+        if st.button(label, key=f"pick_{slot['slot_id']}", width="stretch"):
+            st.session_state["slot_selected"] = slot
+            saved = get_attendance_for_subject(sub["subject_id"], att_date, hour=slot["slot_id"])
+            st.session_state["present_set"] = {sid for sid, ok in saved.items() if ok}
             st.rerun()
 
-    sub=st.session_state.get("subject_selected")
-    if not sub:
+    slot = st.session_state.get("slot_selected")
+    if not slot:
         return
+    sub = slot["subjects"]
     st.divider()
-    st.subheader(f"{sub['name']}-Class {sub['class']}-{sub['section']}({sub['time_slot']})")
+    st.subheader(f"{sub['name']} - Class {sub['class']}-{sub['section']} ({slot['time_slot']})")
 
     editable = can_edit_attendance(att_date)
 
@@ -281,7 +360,7 @@ def teacher_tab_take_attendance():
         found_ids=predict_attendance(images,sub["class"],sub["section"],sub["subject_id"])
         present_set.update(found_ids)
         for sid in found_ids:
-            st.session_state[f"att_{sid}_{att_date}_{sub['subject_id']}"] = True
+            st.session_state[f"att_{sid}_{att_date}_{slot['slot_id']}"] = True
         st.success(f"Matched {len(found_ids)} student(s) by face.")
         st.rerun()
 
@@ -292,7 +371,7 @@ def teacher_tab_take_attendance():
         matched=process_bulk_audio(audio.getvalue(),candidates)
         present_set.update(matched.keys())
         for sid in matched.keys():
-            st.session_state[f"att_{sid}_{att_date}_{sub['subject_id']}"] = True
+            st.session_state[f"att_{sid}_{att_date}_{slot['slot_id']}"] = True
         st.success(f"Matched {len(matched)} student(s) by voice.")
         st.rerun()
 
@@ -305,14 +384,14 @@ def teacher_tab_take_attendance():
             f"{s['name']} ({s['username']})",
             value=(sid in present_set),
             disabled=not editable,
-            key=f"att_{sid}_{att_date}_{sub['subject_id']}",
+            key=f"att_{sid}_{att_date}_{slot['slot_id']}",
         )
         records.append({
             "student_id":sid,
             "subject_id": sub["subject_id"],
             "teacher_id": teacher_id,
             "attendance_date": str(att_date),
-            "hour": 1,
+            "hour": slot["slot_id"],
             "is_present": checked,
         })
 
