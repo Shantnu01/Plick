@@ -10,6 +10,7 @@ from src.pipelines.face_pipeline import predict_attendance
 from src.pipelines.voice_pipeline import process_bulk_audio
 
 import numpy as np
+from PIL import Image
 
 def teacher_screen():
     style_background_dashboard()
@@ -237,13 +238,14 @@ def teacher_tab_take_attendance():
     c1,c2 = st.columns(2)
 
     with c1:
-        att_date=datetime.now()
+        att_date = datetime.now().date()
+        st.write(f"**Date:** {att_date}")
     with c2:
         day_order=st.selectbox("Day Order",[1,2,3,4,5,6])
 
     subjects =get_teacher_subjects(teacher_id,day_order)
 
-    if subjects is None:
+    if not subjects:
         st.info("No subject created yet!")
         return
     for sub in subjects:
@@ -260,7 +262,7 @@ def teacher_tab_take_attendance():
     st.divider()
     st.subheader(f"{sub['name']}-Class {sub['class']}-{sub['section']}({sub['time_slot']})")
 
-    editable=can_edit_attendance()
+    editable = can_edit_attendance(att_date)
 
     if not editable:
         st.warning("Attendace locked !")
@@ -278,19 +280,25 @@ def teacher_tab_take_attendance():
         images=[np.array(Image.open(p).convert("RGB"))for p in photos]
         found_ids=predict_attendance(images,sub["class"],sub["section"],sub["subject_id"])
         present_set.update(found_ids)
+        for sid in found_ids:
+            st.session_state[f"att_{sid}_{att_date}_{sub['subject_id']}"] = True
         st.success(f"Matched {len(found_ids)} student(s) by face.")
+        st.rerun()
 
     # Voice
-    audio = st.audio_input("Record class voice attendance",disable=not editable)
+    audio = st.audio_input("Record class voice attendance",disabled=not editable)
     if st.button("Scan Voice",disabled=not editable or not audio):
         candidates = {s["student_id"]:s["voice_embedding"] for s in roster if s.get("voice_embedding") }
         matched=process_bulk_audio(audio.getvalue(),candidates)
         present_set.update(matched.keys())
-        st.success(f"Matched {len(matched)} student(s) by voice.") 
+        for sid in matched.keys():
+            st.session_state[f"att_{sid}_{att_date}_{sub['subject_id']}"] = True
+        st.success(f"Matched {len(matched)} student(s) by voice.")
+        st.rerun()
 
     #Manual Override + Save
     st.subheader("Student List (Manual)")
-    record=[]
+    records=[]
     for s in roster:
         sid=s["student_id"]
         checked = st.checkbox(
@@ -299,7 +307,7 @@ def teacher_tab_take_attendance():
             disabled=not editable,
             key=f"att_{sid}_{att_date}_{sub['subject_id']}",
         )
-        record.append({
+        records.append({
             "student_id":sid,
             "subject_id": sub["subject_id"],
             "teacher_id": teacher_id,
@@ -309,7 +317,7 @@ def teacher_tab_take_attendance():
         })
 
     if st.button("Save Attendance", type="primary", disabled=not editable, width="stretch"):
-        ok, res = save_attendance_bulk(records)
+        ok, res = save_attendance_bulk(record)
         if ok:
             st.success("Attendance saved!")
         else:
