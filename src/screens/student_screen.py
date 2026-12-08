@@ -136,6 +136,7 @@ def student_tab_biometrics(student):
 
     st.divider()
 
+    st.info(f'🎙️ Voice script — please say clearly: **"My name is {student["name"]}, roll number [Your Roll No], present."**')
     voice_audio = st.audio_input("Update Voice (max 10 sec)", key="dash_voice")
     if st.button("Save New Voice", type="secondary", disabled=not voice_audio):
         voice_bytes = voice_audio.getvalue()
@@ -269,6 +270,8 @@ def student_screen_register():
 
     st.divider()
     face_photo = st.camera_input("Take a photo for FaceID", key="reg_face")
+    spoken_name = student_name.strip() or "Your Name"
+    st.info(f'🎙️ Voice script — please say clearly: **"My name is {spoken_name}, roll number [Your Roll No], present."**')
     voice_audio = st.audio_input("Record your voice (max 10 sec)", key="reg_voice")
     st.divider()
 

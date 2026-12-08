@@ -54,35 +54,49 @@ def embed_samples(samples, sr):
 def get_voice_embedding(audio_bytes):
     try:
         samples, sr = sf.read(io.BytesIO(audio_bytes), dtype="float32")
-        return embed_samples(samples, sr).tolist()
+        if samples.ndim > 1:
+            samples = samples[:, 0]
+        # trim leading/trailing silence if speech chunks are found
+        chunks = split_speech_segments(samples, sr, min_sec=0.5)
+        active = np.concatenate(chunks) if chunks else samples
+        return embed_samples(active, sr).tolist()
     except Exception:
         st.error("Voice recognition error. Please try again.")
         return None
 
 
-# split non-silent speech chunks using simple energy windows (used in process_bulk_audio)
-def split_speech_segments(samples, sr, min_sec=0.5, energy_thresh=0.015):
+# split non-silent speech chunks with a 300ms silence bridge (used in process_bulk_audio)
+def split_speech_segments(samples, sr, min_sec=1.2, energy_thresh=0.015, max_silence_sec=0.3):
     win = int(sr * 0.1)  # 100ms chunks
     if win <= 0:
         return []
+    max_silent_wins = int(max_silence_sec / 0.1)
     segments = []
     start = None
+    silent_count = 0
+
     for i in range(0, len(samples), win):
         rms = np.sqrt(np.mean(samples[i:i + win] ** 2))
         if rms >= energy_thresh:
             if start is None:
                 start = i
+            silent_count = 0
         elif start is not None:
-            if (i - start) >= int(sr * min_sec):
-                segments.append(samples[start:i])
-            start = None
+            silent_count += 1
+            if silent_count > max_silent_wins:
+                end = i - (silent_count - 1) * win
+                if (end - start) >= int(sr * min_sec):
+                    segments.append(samples[start:end])
+                start = None
+                silent_count = 0
+
     if start is not None and (len(samples) - start) >= int(sr * min_sec):
         segments.append(samples[start:])
     return segments
 
 
 # batch match all speakers in a class voice recording (used in teacher_screen.py)
-def process_bulk_audio(audio_bytes, student_class, section, subject_id, threshold=0.45):
+def process_bulk_audio(audio_bytes, student_class, section, subject_id, threshold=0.38):
     try:
         samples, sr = sf.read(io.BytesIO(audio_bytes), dtype="float32")
         if samples.ndim > 1:

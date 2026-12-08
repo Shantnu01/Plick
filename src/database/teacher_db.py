@@ -114,7 +114,7 @@ def get_enrolled_students(student_class, section, subject_id):
 # batch match voice embeddings by class, section, and subject (used in voice_pipeline.py)
 def find_class_students_by_voice(embeddings, student_class, section, subject_id):
     try:
-        vectors = [e.tolist() for e in embeddings]
+        vectors = [f"[{','.join(map(str, e.tolist()))}]" for e in embeddings]
         res = supabase.rpc("match_class_voices", {
             "query_embeddings": vectors,
             "target_class": student_class,

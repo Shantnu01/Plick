@@ -106,11 +106,36 @@ def teacher_tab_attendance_records():
             "Date": r["attendance_date"],
             "Subject": sub.get("name", "-"),
             "Code": sub.get("code", "-"),
+            "ClassNum": sub.get("class"),
+            "Section": sub.get("section"),
             "Class": f"{sub.get('class', '-')}-{sub.get('section', '-')}",
             "is_present": bool(r.get("is_present", False)),
         })
 
     df = pd.DataFrame(data)
+
+    # filter by date, class, and section
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        selected_date = st.date_input("Date", value=None)
+    with c2:
+        classes = ["All"] + sorted(df["ClassNum"].dropna().unique().tolist())
+        selected_class = st.selectbox("Class", classes)
+    with c3:
+        sections = ["All"] + sorted(df["Section"].dropna().unique().tolist())
+        selected_section = st.selectbox("Section", sections)
+
+    if selected_date is not None:
+        df = df[df["Date"] == str(selected_date)]
+    if selected_class != "All":
+        df = df[df["ClassNum"] == selected_class]
+    if selected_section != "All":
+        df = df[df["Section"] == selected_section]
+
+    if df.empty:
+        st.info("No attendance records match these filters.")
+        return
+
     summary = (
         df.groupby(["Date", "Subject", "Code", "Class"])
         .agg(Present=("is_present", "sum"), Total=("is_present", "count"))
@@ -154,8 +179,10 @@ def teacher_screen_login():
             if ok:
                 st.session_state["teacher_data"] = result
                 st.session_state.teacher_login_type="logged in"
-                st.toast("Welcome",icon="🫣")
-                st.success(f"Welcome ,{result['name']}!")
+                st.toast(f"Welcome, {result['name']}!", icon="🫣")
+                st.success(f"Welcome, {result['name']}!")
+                import time as _time
+                _time.sleep(1)
                 st.rerun()
             else:
                 st.error(result)           
@@ -344,7 +371,7 @@ def teacher_tab_take_attendance():
     editable = can_edit_attendance(att_date)
 
     if not editable:
-        st.warning("Attendace locked !")
+        st.warning("Attendance locked!")
 
     roster = get_enrolled_students(sub["class"],sub["section"],sub["subject_id"])
     if not roster:
@@ -353,34 +380,52 @@ def teacher_tab_take_attendance():
     present_set = st.session_state.setdefault("present_set", set())
     editor_key = f"editor_{slot['slot_id']}_{att_date}"
 
-    # Face (cap to 5 photos, 5 MB each to avoid server overload)
-    photos=st.file_uploader("Upload class photos (max 5 photos, 5MB each)",type=["jpg","png","jpeg"],accept_multiple_files=True,disabled=not editable)
+    # sync any manual table edits into present_set before running a new AI scan
+    def sync_manual_edits():
+        edits = (st.session_state.get(editor_key) or {}).get("edited_rows", {})
+        for idx, changes in edits.items():
+            if "Present" in changes and int(idx) < len(roster):
+                sid = roster[int(idx)]["student_id"]
+                if changes["Present"]:
+                    present_set.add(sid)
+                else:
+                    present_set.discard(sid)
 
-    if st.button("Scan Faces",disabled=not editable or not photos):
+    # Face (cap to 5 photos, 5 MB each to avoid server overload)
+    photos = st.file_uploader("Upload class photos (max 5 photos, 5MB each)", type=["jpg", "png", "jpeg"], accept_multiple_files=True, disabled=not editable)
+
+    if st.button("Scan Faces", disabled=not editable or not photos):
         if len(photos) > 5:
             st.error("You can upload at most 5 photos at a time.")
         elif any(p.size > 5 * 1024 * 1024 for p in photos):
             st.error("Each photo must be 5 MB or smaller.")
         else:
-            images=[np.array(Image.open(p).convert("RGB"))for p in photos]
-            found_ids=predict_attendance(images,sub["class"],sub["section"],sub["subject_id"])
-            present_set.update(found_ids)
-            st.session_state.pop(editor_key, None)
-            st.success(f"Matched {len(found_ids)} student(s) by face.")
-            st.rerun()
+            with st.spinner("Scanning faces..."):
+                sync_manual_edits()
+                images = [np.array(Image.open(p).convert("RGB")) for p in photos]
+                found_ids = predict_attendance(images, sub["class"], sub["section"], sub["subject_id"])
+                present_set.update(found_ids)
+                st.session_state.pop(editor_key, None)
+                st.session_state["scan_remark"] = f"Matched {len(found_ids)} student(s) by face."
+                st.rerun()
 
     # Voice (cap to 60 sec to avoid heavy cpu load)
-    audio = st.audio_input("Record class voice attendance (max 60 sec)",disabled=not editable)
-    if st.button("Scan Voice",disabled=not editable or not audio):
+    audio = st.audio_input("Record class voice attendance (max 60 sec)", disabled=not editable)
+    if st.button("Scan Voice", disabled=not editable or not audio):
         audio_bytes = audio.getvalue()
         if not is_audio_valid(audio_bytes, max_seconds=60):
             st.error("Voice recording must be 60 seconds or less.")
         else:
-            found_ids = process_bulk_audio(audio_bytes, sub["class"], sub["section"], sub["subject_id"])
-            present_set.update(found_ids)
-            st.session_state.pop(editor_key, None)
-            st.success(f"Matched {len(found_ids)} student(s) by voice.")
-            st.rerun()
+            with st.spinner("Scanning voice..."):
+                sync_manual_edits()
+                found_ids = process_bulk_audio(audio_bytes, sub["class"], sub["section"], sub["subject_id"])
+                present_set.update(found_ids)
+                st.session_state.pop(editor_key, None)
+                st.session_state["scan_remark"] = f"Matched {len(found_ids)} student(s) by voice."
+                st.rerun()
+
+    if st.session_state.get("scan_remark"):
+        st.success(st.session_state.pop("scan_remark"))
 
     #Manual Override + Save
     st.subheader("Student List (Manual)")

@@ -57,22 +57,31 @@ def save_student_voice_embedding(username, embedding):
 
 # find top-2 matching students for faceid login
 def find_student_by_face(embedding):
-    res = supabase.rpc("match_student_face", {
-        "query_embedding": embedding.tolist()
-    }).execute()
-    return res.data or []
+    try:
+        res = supabase.rpc("match_student_face", {
+            "query_embedding": embedding.tolist()
+        }).execute()
+        return res.data or []
+    except Exception as e:
+        print(handle_db_error(e, "FaceID login"))
+        return []
 
 
 # batch match faces by class, section, subject (used in face_pipeline.py)
 def find_class_students(embeddings, student_class, section, subject_id):
-    vectors = [e.tolist() for e in embeddings]
-    res = supabase.rpc("match_class_faces", {
-        "query_embeddings": vectors,
-        "target_class": student_class,
-        "target_section": section,
-        "target_subject_id": subject_id,
-    }).execute()
-    return res.data or []
+    try:
+        # PostgREST needs each vector inside vector[] formatted as "[v1,v2,...]"
+        vectors = [f"[{','.join(map(str, e.tolist()))}]" for e in embeddings]
+        res = supabase.rpc("match_class_faces", {
+            "query_embeddings": vectors,
+            "target_class": student_class,
+            "target_section": section,
+            "target_subject_id": subject_id,
+        }).execute()
+        return res.data or []
+    except Exception as e:
+        print(handle_db_error(e, "Face match"))
+        return []
 
 
 # create student in db (used in auth/login.py)
