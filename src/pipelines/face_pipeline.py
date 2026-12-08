@@ -2,26 +2,25 @@
 import dlib
 import numpy as np
 from PIL import Image
-import face_recognition_models
+from insightface.app import FaceAnalysis
+
+
 import streamlit as st
 
 from src.database.db import find_class_students
 
 
-# load and cache dlib models (used in get_face_embedding)
+# load and cache insightface buffalo_sc model (used in get_face_embedding)
 @st.cache_resource
-def load_dlib_models():
-    detector = dlib.get_frontal_face_detector()
-    sp = dlib.shape_predictor(
-        face_recognition_models.pose_predictor_model_location()
-    )
-    facerec = dlib.face_recognition_model_v1(
-        face_recognition_models.face_recognition_model_location()
-    )
-    return detector, sp, facerec
+def load_face_models():
+    app=FaceAnalysis(name="buffalo_sc",providers=["CPUExecutionProvider"])
+    app.prepare(ctx_id=0,det_size=(640,640))
+    return app
 
 
-# shrink big photos so dlib stays fast (used in get_face_embedding)
+
+
+# shrink big photos so cpu inference stays fast (used in get_face_embedding)
 def resize_image(image_np, max_width=1280):
     h, w = image_np.shape[:2]
     if w <= max_width:
@@ -34,17 +33,13 @@ def resize_image(image_np, max_width=1280):
 # get 128d embeddings for all faces in a photo (used in predict_attendance, faceid)
 def get_face_embedding(image_np):
     image_np = resize_image(image_np)
-    detector, sp, facerec = load_dlib_models()
+    bgr=image_np[:,:,::-1] #insightFace excepts bgr
+    app = load_face_models()
 
-    faces = detector(image_np, 1)
-    encoding = []
+    faces = app.get(bgr)
+    
 
-    for face in faces:
-        shape = sp(image_np, face)
-        face_descriptor = facerec.compute_face_descriptor(image_np, shape, 1)
-        encoding.append(np.array(face_descriptor, dtype=np.float32))
-
-    return encoding
+    return [face.normed_embedding.astype(np.float32) for face in faces]
 
 
 # accept closest match if under threshold and not tied (used in predict_attendance, faceid)

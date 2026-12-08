@@ -21,7 +21,7 @@ from src.components.subject_card import subject_card
 from src.components.dialog_share_subject import share_subject_dialog
 
 from src.pipelines.face_pipeline import predict_attendance
-from src.pipelines.voice_pipeline import process_bulk_audio
+from src.pipelines.voice_pipeline import is_audio_valid, process_bulk_audio
 import pandas as pd 
 
 
@@ -351,52 +351,71 @@ def teacher_tab_take_attendance():
         st.info("No students enrolled in this class/section/subject.")
         return
     present_set = st.session_state.setdefault("present_set", set())
+    editor_key = f"editor_{slot['slot_id']}_{att_date}"
 
-    # Face
-    photos=st.file_uploader("Upload class photos",type=["jpg","png","jpeg"],accept_multiple_files=True,disabled=not editable)
+    # Face (cap to 5 photos, 5 MB each to avoid server overload)
+    photos=st.file_uploader("Upload class photos (max 5 photos, 5MB each)",type=["jpg","png","jpeg"],accept_multiple_files=True,disabled=not editable)
 
     if st.button("Scan Faces",disabled=not editable or not photos):
-        images=[np.array(Image.open(p).convert("RGB"))for p in photos]
-        found_ids=predict_attendance(images,sub["class"],sub["section"],sub["subject_id"])
-        present_set.update(found_ids)
-        for sid in found_ids:
-            st.session_state[f"att_{sid}_{att_date}_{slot['slot_id']}"] = True
-        st.success(f"Matched {len(found_ids)} student(s) by face.")
-        st.rerun()
+        if len(photos) > 5:
+            st.error("You can upload at most 5 photos at a time.")
+        elif any(p.size > 5 * 1024 * 1024 for p in photos):
+            st.error("Each photo must be 5 MB or smaller.")
+        else:
+            images=[np.array(Image.open(p).convert("RGB"))for p in photos]
+            found_ids=predict_attendance(images,sub["class"],sub["section"],sub["subject_id"])
+            present_set.update(found_ids)
+            st.session_state.pop(editor_key, None)
+            st.success(f"Matched {len(found_ids)} student(s) by face.")
+            st.rerun()
 
-    # Voice
-    audio = st.audio_input("Record class voice attendance",disabled=not editable)
+    # Voice (cap to 60 sec to avoid heavy cpu load)
+    audio = st.audio_input("Record class voice attendance (max 60 sec)",disabled=not editable)
     if st.button("Scan Voice",disabled=not editable or not audio):
-        candidates = {s["student_id"]:s["voice_embedding"] for s in roster if s.get("voice_embedding") }
-        matched=process_bulk_audio(audio.getvalue(),candidates)
-        present_set.update(matched.keys())
-        for sid in matched.keys():
-            st.session_state[f"att_{sid}_{att_date}_{slot['slot_id']}"] = True
-        st.success(f"Matched {len(matched)} student(s) by voice.")
-        st.rerun()
+        audio_bytes = audio.getvalue()
+        if not is_audio_valid(audio_bytes, max_seconds=60):
+            st.error("Voice recording must be 60 seconds or less.")
+        else:
+            found_ids = process_bulk_audio(audio_bytes, sub["class"], sub["section"], sub["subject_id"])
+            present_set.update(found_ids)
+            st.session_state.pop(editor_key, None)
+            st.success(f"Matched {len(found_ids)} student(s) by voice.")
+            st.rerun()
 
     #Manual Override + Save
     st.subheader("Student List (Manual)")
-    records=[]
-    for s in roster:
-        sid=s["student_id"]
-        checked = st.checkbox(
-            f"{s['name']} ({s['username']})",
-            value=(sid in present_set),
-            disabled=not editable,
-            key=f"att_{sid}_{att_date}_{slot['slot_id']}",
-        )
-        records.append({
-            "student_id":sid,
-            "subject_id": sub["subject_id"],
-            "teacher_id": teacher_id,
-            "attendance_date": str(att_date),
-            "hour": slot["slot_id"],
-            "is_present": checked,
-        })
+    table_rows = [
+        {
+            "student_id": s["student_id"],
+            "Name": s["name"],
+            "Username": s["username"],
+            "Present": s["student_id"] in present_set,
+        }
+        for s in roster
+    ]
+
+    edited_df = st.data_editor(
+        pd.DataFrame(table_rows),
+        disabled=["student_id", "Name", "Username"] if editable else True,
+        column_config={"student_id": None},  # hide internal ID column
+        hide_index=True,
+        width="stretch",
+        key=editor_key,
+    )
 
     if st.button("Save Attendance", type="primary", disabled=not editable, width="stretch"):
-        ok, res = save_attendance_bulk(record)
+        records = [
+            {
+                "student_id": int(row["student_id"]),
+                "subject_id": sub["subject_id"],
+                "teacher_id": teacher_id,
+                "attendance_date": str(att_date),
+                "hour": slot["slot_id"],
+                "is_present": bool(row["Present"]),
+            }
+            for _, row in edited_df.iterrows()
+        ]
+        ok, res = save_attendance_bulk(records)
         if ok:
             st.success("Attendance saved!")
         else:

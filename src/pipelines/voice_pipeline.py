@@ -1,102 +1,111 @@
-# Resemblyzer is a Python library that uses a pretrained deep learning model to generate 256-dimensional voice embeddings representing a speaker's vocal characteristics.
-from resemblyzer  import VoiceEncoder,preprocess_wav
-import  numpy as np
-# Instead of saving it to disk and reading it again, you can process it directly from memory using io.BytesIO().
 import io
-#used for audio processing and audio feature exctraction
-import librosa
-
+import os
+import urllib.request
+import numpy as np
+import sherpa_onnx
+import soundfile as sf
 import streamlit as st
 
+from src.database.teacher_db import find_class_students_by_voice
+from src.pipelines.face_pipeline import match_face
+
+MODEL_PATH = "models/wespeaker_en_voxceleb_resnet34.onnx"
+MODEL_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_resnet34.onnx"
 
 
+# load and cache sherpa-onnx speaker extractor (used in embed_samples)
 @st.cache_resource
 def load_voice_encoder():
-  # VoiceEncoder()->Loads the pretrained model
-  return VoiceEncoder()
+    if not os.path.exists(MODEL_PATH):
+        os.makedirs(os.path.dirname(MODEL_PATH), exist_ok=True)
+        urllib.request.urlretrieve(MODEL_URL, MODEL_PATH)
+
+    config = sherpa_onnx.SpeakerEmbeddingExtractorConfig(
+        model=MODEL_PATH,
+        num_threads=1,
+        provider="cpu",
+    )
+    return sherpa_onnx.SpeakerEmbeddingExtractor(config)
 
 
-# check audio length is within max_seconds (used in screens/student_screen.py)
+# check audio length is within max_seconds (used in student_screen.py, teacher_screen.py)
 def is_audio_valid(audio_bytes, max_seconds=10):
-  try:
-    audio, sr = librosa.load(io.BytesIO(audio_bytes), sr=16000)
-    return (len(audio) / sr) <= max_seconds
-  except Exception:
-    return False
-
-
-def get_voice_embedding(audio_bytes):
-  try:
-    encoder =load_voice_encoder()
-
-    audio, sr =librosa.load(io.BytesIO(audio_bytes),sr=16000)
-
-#  preprocess_wav()	Prepares and cleans the audio
-    wav =preprocess_wav(audio)
-  # embed_utterance()	Generates the speaker embedding
-    embedding=encoder.embed_utterance(wav)
-
-    return embedding.tolist()
-  except Exception as e:
-    st.error("Voice Recog Error!")
-    return None
-
-
-def identify_speaker(new_embedding,candidate_dict,threshold=0.65):
-    if new_embedding is None or not candidate_dict:
-      return None,0.0
-
-    best_sid=None
-    best_score=-1.0
-
-    for sid,stored_embedding in candidate_dict.items():
-      if stored_embedding:
-        sim=np.dot(new_embedding,stored_embedding)
-
-        if sim>best_score:
-          best_score=sim
-          best_sid=sid
-
-    if best_score>=threshold:
-      return best_sid ,best_score
-
-    return None ,best_score
-
-def process_bulk_audio(audio_bytes, candidates_dict, threshold=0.65):
     try:
-      encoder=load_voice_encoder()
-
-      audio,sr =librosa.load(io.BytesIO(audio_bytes), sr=16000)
-      # The function detects the non-silent portions and returns their starting and ending sample indices.
-      segments=librosa.effects.split(audio,top_db=30)
-
-      results={}
-
-      for start ,end in segments:
-
-        if (end-start)<sr*0.5:
-          continue
-
-        segment_audio = audio[start:end]
-        wav=preprocess_wav(segment_audio)
-        embedding=encoder.embed_utterance(wav)
-
-        sid,score = identify_speaker(embedding, candidates_dict, threshold)
-
-        if sid:
-          if sid not in results or score >results[sid]:
-            results[sid]=score
-
-      return results
-    except Exception as e:
-      st.error('Bulk process  error')
-      return {}
-    
-    
-    
+        samples, sr = sf.read(io.BytesIO(audio_bytes), dtype="float32")
+        return (len(samples) / sr) <= max_seconds
+    except Exception:
+        return False
 
 
+# extract L2-normalized 256d voice vector from audio samples (used in get_voice_embedding, process_bulk_audio)
+def embed_samples(samples, sr):
+    if samples.ndim > 1:
+        samples = samples[:, 0]  # convert stereo -> mono
+    extractor = load_voice_encoder()
+    stream = extractor.create_stream()
+    stream.accept_waveform(sample_rate=sr, waveform=samples)
+    stream.input_finished()
+    vec = np.array(extractor.compute(stream), dtype=np.float32)
+    norm = np.linalg.norm(vec)
+    return (vec / norm) if norm > 0 else vec
 
 
+# get 256d voice embedding list from wav bytes (used in student_screen.py)
+def get_voice_embedding(audio_bytes):
+    try:
+        samples, sr = sf.read(io.BytesIO(audio_bytes), dtype="float32")
+        return embed_samples(samples, sr).tolist()
+    except Exception:
+        st.error("Voice recognition error. Please try again.")
+        return None
 
 
+# split non-silent speech chunks using simple energy windows (used in process_bulk_audio)
+def split_speech_segments(samples, sr, min_sec=0.5, energy_thresh=0.015):
+    win = int(sr * 0.1)  # 100ms chunks
+    if win <= 0:
+        return []
+    segments = []
+    start = None
+    for i in range(0, len(samples), win):
+        rms = np.sqrt(np.mean(samples[i:i + win] ** 2))
+        if rms >= energy_thresh:
+            if start is None:
+                start = i
+        elif start is not None:
+            if (i - start) >= int(sr * min_sec):
+                segments.append(samples[start:i])
+            start = None
+    if start is not None and (len(samples) - start) >= int(sr * min_sec):
+        segments.append(samples[start:])
+    return segments
+
+
+# batch match all speakers in a class voice recording (used in teacher_screen.py)
+def process_bulk_audio(audio_bytes, student_class, section, subject_id, threshold=0.45):
+    try:
+        samples, sr = sf.read(io.BytesIO(audio_bytes), dtype="float32")
+        if samples.ndim > 1:
+            samples = samples[:, 0]
+
+        chunks = split_speech_segments(samples, sr)
+        if not chunks:
+            return []
+
+        embeddings = [embed_samples(chunk, sr) for chunk in chunks]
+        rows = find_class_students_by_voice(embeddings, student_class, section, subject_id)
+
+        grouped = {}
+        for row in rows:
+            grouped.setdefault(row["seg_index"], []).append(row)
+
+        present_ids = set()
+        for candidates in grouped.values():
+            match = match_face(candidates, threshold=threshold)
+            if match:
+                present_ids.add(match["student_id"])
+
+        return list(present_ids)
+    except Exception:
+        st.error("Voice processing error. Please try again.")
+        return []

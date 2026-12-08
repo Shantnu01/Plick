@@ -1,7 +1,7 @@
 import streamlit as st
 
 
-# reusable subject card matching SnapClass UI (used in teacher_screen.py, student_screen.py)
+# reusable subject card for Plick UI (used in teacher_screen.py, student_screen.py)
 def subject_card(name, code, section, stats=None, footer_callback=None):
     with st.container(border=True):
         st.markdown(f"### {name}")

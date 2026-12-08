@@ -1,4 +1,5 @@
 from pydantic import ValidationError
+import streamlit as st
 
 from src.database.config import supabase
 from src.errors.handlers import format_validation_error, handle_db_error
@@ -138,12 +139,14 @@ def enroll_student_by_code(student_id, student_class, section, code):
 
         updated_ids = current_ids + [sub["subject_id"]]
         supabase.table("students").update({"subject_ids": updated_ids}).eq("student_id", student_id).execute()
+        get_student_subjects.clear()
         return True, updated_ids
     except Exception as e:
         return False, handle_db_error(e, "Enroll subject")
 
 
 # get all subjects a student is enrolled in (used in student_screen.py)
+@st.cache_data(ttl=60)
 def get_student_subjects(subject_ids):
     if not subject_ids:
         return []

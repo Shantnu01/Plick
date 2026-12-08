@@ -2,7 +2,8 @@
 .vscode
 
 *.pyc
-_pycache__/
+__pycache__/
 venv/
+models/
 .streamlit/
 .streamlit/secrets.toml

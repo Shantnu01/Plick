@@ -9,6 +9,9 @@ def format_validation_error(err: ValidationError) -> str:
     return f"{field}: {msg}" if field else msg
 
 
-# format db errors (used in database/db.py)
+# log raw db error on server and return safe message for ui (used in db.py, teacher_db.py)
 def handle_db_error(err: Exception, context: str = "Database") -> str:
-    return f"{context} error: {err}"
+    print(f"{context} error: {err}")
+    if "Attendance locked" in str(err):
+        return "Attendance is locked outside the 5:00 AM - 4:00 AM window."
+    return f"{context} failed. Please try again."

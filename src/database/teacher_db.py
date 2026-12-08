@@ -1,4 +1,5 @@
 from pydantic import ValidationError
+import streamlit as st
 
 from src.database.config import supabase
 from src.database.db import _create_user, check_existence
@@ -38,6 +39,7 @@ def create_subject(teacher_id, name, code, student_class, section):
             "class": int(student_class),
             "section": section.strip().upper(),
         }).execute()
+        get_teacher_subjects.clear()
         return True, res.data or []
     except Exception as e:
         return False, handle_db_error(e, "Create subject")
@@ -51,12 +53,15 @@ def add_subject_slot(subject_id, day_order, time_slot):
             "day_order": int(day_order),
             "time_slot": str(time_slot).strip(),
         }).execute()
+        get_teacher_subjects.clear()
+        get_teacher_slots_by_day.clear()
         return True, res.data or []
     except Exception as e:
         return False, handle_db_error(e, "Add subject slot")
 
 
 # get all subjects for a teacher with their slots (used in screens/teacher_screen.py)
+@st.cache_data(ttl=60)
 def get_teacher_subjects(teacher_id):
     try:
         res = (
@@ -72,6 +77,7 @@ def get_teacher_subjects(teacher_id):
 
 
 # get teacher's scheduled slots for a specific day_order (used in screens/teacher_screen.py)
+@st.cache_data(ttl=60)
 def get_teacher_slots_by_day(teacher_id, day_order):
     try:
         res = (
@@ -88,6 +94,7 @@ def get_teacher_slots_by_day(teacher_id, day_order):
 
 
 # get enrolled students by class, section, and subject (used in screens/teacher_screen.py)
+@st.cache_data(ttl=60)
 def get_enrolled_students(student_class, section, subject_id):
     try:
         res = (
@@ -101,6 +108,22 @@ def get_enrolled_students(student_class, section, subject_id):
         return res.data or []
     except Exception as e:
         print(handle_db_error(e, "Fetch enrolled students"))
+        return []
+
+
+# batch match voice embeddings by class, section, and subject (used in voice_pipeline.py)
+def find_class_students_by_voice(embeddings, student_class, section, subject_id):
+    try:
+        vectors = [e.tolist() for e in embeddings]
+        res = supabase.rpc("match_class_voices", {
+            "query_embeddings": vectors,
+            "target_class": student_class,
+            "target_section": section,
+            "target_subject_id": subject_id,
+        }).execute()
+        return res.data or []
+    except Exception as e:
+        print(handle_db_error(e, "Voice match"))
         return []
 
 
