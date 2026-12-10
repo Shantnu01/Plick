@@ -64,6 +64,71 @@ def create_subject(teacher_id, name, student_class, section, code=None):
         return False, handle_db_error(e, "Create subject")
 
 
+# update a subject's name, class, and section (used in screens/teacher_screen.py)
+def update_subject(subject_id, teacher_id, name, student_class, section):
+    try:
+        res = (
+            supabase.table("subjects")
+            .update({
+                "name": name.strip(),
+                "class": int(student_class),
+                "section": section.strip().upper(),
+            })
+            .eq("subject_id", subject_id)
+            .eq("teacher_id", teacher_id)
+            .execute()
+        )
+        from src.database.db import get_available_subjects, get_student_subjects
+
+        get_teacher_subjects.clear()
+        get_teacher_slots_by_day.clear()
+        get_subject_stats.clear()
+        get_available_subjects.clear()
+        get_student_subjects.clear()
+        return True, res.data or []
+    except Exception as e:
+        return False, handle_db_error(e, "Update subject")
+
+
+# delete a subject and its dependent slots/attendance/enrollments (used in screens/teacher_screen.py)
+def delete_subject(subject_id, teacher_id):
+    try:
+        # clean up dependent rows first so foreign key constraints don't block deletion
+        supabase.table("subject_slots").delete().eq("subject_id", subject_id).execute()
+        supabase.table("attendance").delete().eq("subject_id", subject_id).execute()
+        for optional_table in ("attendance_logs", "subject_students", "timetable"):
+            try:
+                supabase.table(optional_table).delete().eq("subject_id", subject_id).execute()
+            except Exception:
+                pass
+
+        # remove subject_id from enrolled students' subject_ids array
+        enrolled = (
+            supabase.table("students")
+            .select("student_id, subject_ids")
+            .contains("subject_ids", [subject_id])
+            .execute()
+        )
+        for stu in (enrolled.data or []):
+            updated_ids = [sid for sid in (stu.get("subject_ids") or []) if sid != subject_id]
+            supabase.table("students").update({"subject_ids": updated_ids}).eq("student_id", stu["student_id"]).execute()
+
+        supabase.table("subjects").delete().eq("subject_id", subject_id).eq("teacher_id", teacher_id).execute()
+
+        from src.database.db import get_available_subjects, get_student_subjects
+
+        get_teacher_subjects.clear()
+        get_teacher_slots_by_day.clear()
+        get_subject_stats.clear()
+        get_attendance_records.clear()
+        get_available_subjects.clear()
+        get_student_subjects.clear()
+        get_student_attendance.clear()
+        return True, "Subject deleted."
+    except Exception as e:
+        return False, handle_db_error(e, "Delete subject")
+
+
 # check if the teacher already has a slot at the same day_order and time_slot
 def _has_slot_conflict(teacher_id, day_order, time_slot, exclude_slot_id=None) -> bool:
     if not teacher_id:

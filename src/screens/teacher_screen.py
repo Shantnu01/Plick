@@ -14,6 +14,7 @@ from src.components.dialog_share_subject import share_subject_dialog
 from src.components.dialog_voice_attendance import voice_attendance_dialog
 from src.database.teacher_db import (
     add_subject_slot,
+    delete_subject,
     delete_subject_slot,
     get_attendance_for_subject,
     get_attendance_records,
@@ -22,6 +23,7 @@ from src.database.teacher_db import (
     get_teacher_slots_by_day,
     get_teacher_subjects,
     save_attendance_bulk,
+    update_subject,
     update_subject_slot,
 )
 from utils.queue import enqueue_job,get_job_status
@@ -338,6 +340,32 @@ def teacher_tab_manage_subjects():
         def share_btn(s=sub, s_slots=slots):
             if st.button(f"Share Code: {s['code']}", key=f"share_{s['subject_id']}", icon=":material/share:", type="secondary", width="stretch"):
                 share_subject_dialog(s["name"], s["code"])
+            with st.expander("Edit / Delete Subject"):
+                new_name = st.text_input("Subject Name", value=s["name"], key=f"sub_name_{s['subject_id']}")
+                sc1, sc2 = st.columns(2)
+                with sc1:
+                    new_class = st.number_input("Class", min_value=1, max_value=12, step=1, value=int(s["class"]), key=f"sub_cls_{s['subject_id']}")
+                with sc2:
+                    new_sec = st.text_input("Section", value=s["section"], key=f"sub_sec_{s['subject_id']}")
+                bc1, bc2 = st.columns(2)
+                with bc1:
+                    if st.button("Save Subject", key=f"upd_sub_{s['subject_id']}", type="primary", width="stretch"):
+                        if not new_name.strip() or not new_sec.strip():
+                            st.error("Name and section are required.")
+                        else:
+                            ok, res = update_subject(s["subject_id"], teacher_id, new_name, new_class, new_sec)
+                            if ok:
+                                st.success("Subject updated!")
+                                st.rerun()
+                            else:
+                                st.error(res)
+                with bc2:
+                    if st.button("Delete Subject", key=f"del_sub_{s['subject_id']}", icon=":material/delete:", type="tertiary", width="stretch"):
+                        ok, res = delete_subject(s["subject_id"], teacher_id)
+                        if ok:
+                            st.rerun()
+                        else:
+                            st.error(res)
             if s_slots:
                 with st.expander("Edit / Delete Timings"):
                     for sl in s_slots:
