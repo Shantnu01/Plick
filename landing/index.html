@@ -6,7 +6,7 @@
   <title>Plick — Smart Classroom Attendance</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Climate+Crisis:YEAR@1979&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Climate+Crisis:YEAR@1979&family=Outfit:wght@300;400;500;600;700&family=Material+Symbols+Outlined&display=swap" rel="stylesheet" />
   <style>
     :root {
       --blurple: #5865F2;
@@ -196,7 +196,9 @@
     }
 
     .card-badge {
-      display: inline-block;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
       background: var(--lavender);
       color: var(--blurple);
       font-weight: 700;
@@ -204,6 +206,10 @@
       padding: 0.3rem 0.9rem;
       border-radius: 1rem;
       margin-bottom: 0.9rem;
+    }
+
+    .card-badge .material-symbols-outlined {
+      font-size: 1.05rem;
     }
 
     .card h3 {
@@ -306,37 +312,37 @@
 
     <div class="grid">
       <div class="card">
-        <span class="card-badge">📸 Photo Attendance</span>
+        <span class="card-badge"><span class="material-symbols-outlined">photo_camera</span> Photo Attendance</span>
         <h3>Snap a Photo, Mark Everyone</h3>
         <p>Upload or capture classroom photos and let Plick recognize enrolled students in seconds — even in large groups.</p>
       </div>
 
       <div class="card">
-        <span class="card-badge">🎙️ Voice Roll Call</span>
+        <span class="card-badge"><span class="material-symbols-outlined">mic</span> Voice Roll Call</span>
         <h3>Attendance by Voice</h3>
         <p>Prefer roll call by voice? Record a quick class audio clip and Plick automatically matches each student's voice.</p>
       </div>
 
       <div class="card">
-        <span class="card-badge">📱 Instant QR Join</span>
+        <span class="card-badge"><span class="material-symbols-outlined">qr_code_2</span> Instant QR Join</span>
         <h3>One-Scan Class Enrollment</h3>
         <p>Teachers share a subject code or QR link. Students scan it once, log in, and join the class immediately.</p>
       </div>
 
       <div class="card">
-        <span class="card-badge">✏️ Manual Control</span>
+        <span class="card-badge"><span class="material-symbols-outlined">edit_note</span> Manual Control</span>
         <h3>Edit Before You Save</h3>
         <p>Review the live checklist after any scan and toggle any student Present or Absent before saving the final record.</p>
       </div>
 
       <div class="card">
-        <span class="card-badge">🔒 Fair &amp; Tamper-Safe</span>
+        <span class="card-badge"><span class="material-symbols-outlined">lock_clock</span> Fair &amp; Tamper-Safe</span>
         <h3>Automatic Daily Lock</h3>
         <p>Attendance stays editable from 5:00 AM until 4:00 AM the next morning, then locks automatically to keep records honest.</p>
       </div>
 
       <div class="card">
-        <span class="card-badge">📊 Live Tracking</span>
+        <span class="card-badge"><span class="material-symbols-outlined">bar_chart</span> Live Tracking</span>
         <h3>Clear Attendance Stats</h3>
         <p>Students log in with FaceID or password to check their attendance percentage, class history, and enrolled subjects anytime.</p>
       </div>
@@ -395,7 +401,9 @@
   </section>
 
   <footer>
-    Created 🫣 by Shantnu · <a href="http://localhost:8501" target="_blank" rel="noopener" style="color: #E0E3FF; text-decoration: underline;">Open Plick App</a>
+    Created by Shantnu ·
+    <a href="http://localhost:8501" target="_blank" rel="noopener" style="color: #E0E3FF; text-decoration: underline;">Open Plick App</a> ·
+    <a href="https://github.com/Shantnu01/Plick" target="_blank" rel="noopener" style="color: #E0E3FF; text-decoration: underline;">GitHub</a>
   </footer>
 </body>
 </html>
