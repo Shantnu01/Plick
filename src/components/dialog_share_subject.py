@@ -10,7 +10,7 @@ def share_subject_dialog(name, code):
     st.write("Share this code or QR with your students so they can enroll:")
     st.code(code)
 
-    app_url = st.secrets.get("APP_URL", "http://localhost:8501").rstrip("/")
+    app_url = st.secrets.get("APP_URL", "https://plick-attend.streamlit.app").rstrip("/")
     join_url = f"{app_url}/?join={code}"
 
     buf = io.BytesIO()
