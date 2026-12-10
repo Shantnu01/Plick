@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Plick — AI Classroom Attendance</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Climate+Crisis:YEAR@1979&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --blurple: #5865F2;
+      --lavender: #E0E3FF;
+      --pink: #EB459E;
+      --black: #000000;
+      --white: #FFFFFF;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      font-family: 'Outfit', sans-serif;
+      background-color: var(--lavender);
+      color: var(--black);
+      line-height: 1.6;
+    }
+
+    h1, h2 {
+      font-family: 'Climate Crisis', sans-serif;
+      letter-spacing: 0.02em;
+    }
+
+    /* Navbar */
+    nav {
+      background: var(--blurple);
+      padding: 1.1rem 5%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      text-decoration: none;
+    }
+
+    .brand img {
+      height: 44px;
+    }
+
+    .brand span {
+      font-family: 'Climate Crisis', sans-serif;
+      font-size: 1.5rem;
+      color: var(--lavender);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 1.5rem;
+      flex-wrap: wrap;
+    }
+
+    .nav-links a {
+      color: var(--lavender);
+      text-decoration: none;
+      font-weight: 600;
+      transition: opacity 0.2s;
+    }
+
+    .nav-links a:hover {
+      opacity: 0.8;
+    }
+
+    /* Buttons matching base_layout.py */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      border-radius: 1.5rem;
+      padding: 12px 26px;
+      font-family: 'Outfit', sans-serif;
+      font-weight: 600;
+      font-size: 1rem;
+      text-decoration: none;
+      border: none;
+      cursor: pointer;
+      transition: transform 0.25s ease-in-out;
+    }
+
+    .btn:hover {
+      transform: scale(1.05);
+    }
+
+    .btn-primary {
+      background-color: var(--blurple);
+      color: var(--white);
+    }
+
+    .btn-secondary {
+      background-color: var(--pink);
+      color: var(--white);
+    }
+
+    .btn-tertiary {
+      background-color: var(--black);
+      color: var(--white);
+    }
+
+    .btn-light {
+      background-color: var(--lavender);
+      color: var(--black);
+    }
+
+    /* Hero */
+    .hero {
+      background: var(--blurple);
+      color: var(--lavender);
+      text-align: center;
+      padding: 4rem 5% 5rem;
+    }
+
+    .hero img.logo {
+      height: 110px;
+      margin-bottom: 1rem;
+    }
+
+    .hero h1 {
+      font-size: clamp(2.5rem, 6vw, 4.2rem);
+      line-height: 1.05;
+      color: var(--lavender);
+      margin-bottom: 1rem;
+    }
+
+    .hero p {
+      max-width: 680px;
+      margin: 0 auto 2rem;
+      font-size: 1.2rem;
+      color: var(--lavender);
+      opacity: 0.95;
+    }
+
+    .hero-actions {
+      display: flex;
+      justify-content: center;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+
+    /* Sections */
+    .section {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 4rem 5%;
+    }
+
+    .section-title {
+      font-size: clamp(1.7rem, 3.5vw, 2.4rem);
+      text-align: center;
+      margin-bottom: 0.6rem;
+      color: var(--black);
+    }
+
+    .section-sub {
+      text-align: center;
+      max-width: 640px;
+      margin: 0 auto 2.5rem;
+      font-size: 1.05rem;
+      color: #222;
+    }
+
+    /* Feature Cards */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 1.5rem;
+    }
+
+    .card {
+      background: var(--white);
+      border-radius: 2.2rem;
+      padding: 2rem;
+      box-shadow: 0 10px 30px rgba(88, 101, 242, 0.12);
+    }
+
+    .card-badge {
+      display: inline-block;
+      background: var(--lavender);
+      color: var(--blurple);
+      font-weight: 700;
+      font-size: 0.85rem;
+      padding: 0.3rem 0.9rem;
+      border-radius: 1rem;
+      margin-bottom: 0.9rem;
+    }
+
+    .card h3 {
+      font-size: 1.25rem;
+      margin-bottom: 0.5rem;
+      color: var(--black);
+    }
+
+    .card p {
+      color: #333;
+      font-size: 0.98rem;
+    }
+
+    /* Screenshots */
+    .screenshots-wrap {
+      background: var(--blurple);
+      padding: 4rem 5%;
+    }
+
+    .screenshots-wrap .section-title {
+      color: var(--lavender);
+    }
+
+    .screenshots-wrap .section-sub {
+      color: var(--lavender);
+      opacity: 0.92;
+    }
+
+    .shots-grid {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 1.75rem;
+    }
+
+    .shot-card {
+      background: var(--lavender);
+      border-radius: 2rem;
+      padding: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.85rem;
+    }
+
+    .shot-card img {
+      width: 100%;
+      border-radius: 1.2rem;
+      border: 2px solid rgba(88, 101, 242, 0.25);
+      display: block;
+    }
+
+    .shot-card span {
+      font-weight: 700;
+      text-align: center;
+      color: var(--black);
+    }
+
+    /* Footer */
+    footer {
+      background: var(--blurple);
+      color: var(--white);
+      text-align: center;
+      padding: 2rem 5%;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <nav>
+    <a class="brand" href="#">
+      <img src="https://cdn-icons-png.flaticon.com/512/2784/2784445.png" alt="Plick Logo" />
+      <span>PLICK</span>
+    </a>
+    <div class="nav-links">
+      <a href="#features">Features</a>
+      <a href="#screenshots">Screenshots</a>
+      <a href="#workflow">Workflow</a>
+      <a class="btn btn-secondary" href="https://github.com/Shantnu01/Plick" target="_blank" rel="noopener">GitHub Repo</a>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <img class="logo" src="https://cdn-icons-png.flaticon.com/512/2784/2784445.png" alt="Plick Logo" />
+    <h1>PLICK</h1>
+    <p>
+      AI-powered classroom attendance built with Streamlit, Supabase (pgvector), Redis (RQ),
+      and lightweight ONNX models for FaceID &amp; Voice roll calls.
+    </p>
+    <div class="hero-actions">
+      <a class="btn btn-light" href="#screenshots">View Live Screenshots</a>
+      <a class="btn btn-secondary" href="https://github.com/Shantnu01/Plick" target="_blank" rel="noopener">Explore Source Code</a>
+    </div>
+  </header>
+
+  <section id="features" class="section">
+    <h2 class="section-title">Built for Real Classrooms</h2>
+    <p class="section-sub">Fast, lightweight ONNX inference paired with PostgreSQL vector search and background queuing.</p>
+
+    <div class="grid">
+      <div class="card">
+        <span class="card-badge">FaceID · 512D ONNX</span>
+        <h3>InsightFace Classroom Scan</h3>
+        <p>Uses InsightFace <code>buffalo_sc</code> to detect multiple faces across up to 5 classroom photos and match them in 1 batch <code>pgvector</code> call.</p>
+      </div>
+
+      <div class="card">
+        <span class="card-badge">Voice · 256D ONNX</span>
+        <h3>Speaker Roll Call</h3>
+        <p>Powered by <code>sherpa-onnx</code> (WeSpeaker) with silence trimming and pause-bridging chunking — zero PyTorch overhead.</p>
+      </div>
+
+      <div class="card">
+        <span class="card-badge">Scheduling &amp; QR</span>
+        <h3>Day Order &amp; Auto-Enroll</h3>
+        <p>Teachers assign Day Order (1–6) and time slots without duplicating subjects, and share QR join links (<code>?join=CODE</code>) via <code>segno</code>.</p>
+      </div>
+
+      <div class="card">
+        <span class="card-badge">Audit Safe</span>
+        <h3>Manual Override &amp; 5 AM–4 AM Lock</h3>
+        <p>Teachers verify and toggle attendance inside <code>st.data_editor</code>, locked automatically after 4:00 AM next day at both UI and DB trigger levels.</p>
+      </div>
+
+      <div class="card">
+        <span class="card-badge">Scale Ready</span>
+        <h3>Redis Rate Limit &amp; RQ Queue</h3>
+        <p>Sliding-window rate limiting on login/scans plus background <code>RQ</code> workers so heavy AI inference never freezes the UI.</p>
+      </div>
+
+      <div class="card">
+        <span class="card-badge">Security</span>
+        <h3>Pydantic v2 &amp; Bcrypt</h3>
+        <p>Strict input validation, salted <code>bcrypt</code> hashes, 30-minute session inactivity timeout, and sanitized database error messages.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="screenshots" class="screenshots-wrap">
+    <h2 class="section-title">Actual App Screenshots</h2>
+    <p class="section-sub">Captured directly from the running Plick Streamlit application.</p>
+
+    <div class="shots-grid">
+      <div class="shot-card">
+        <img src="../docs/screenshots/home.png" alt="Plick Home Screen" />
+        <span>Home — Role Selection Portal</span>
+      </div>
+      <div class="shot-card">
+        <img src="../docs/screenshots/teacher_login.png" alt="Teacher Login Screen" />
+        <span>Teacher Portal — Password Login</span>
+      </div>
+      <div class="shot-card">
+        <img src="../docs/screenshots/teacher_register.png" alt="Teacher Registration Screen" />
+        <span>Teacher Portal — Profile Registration</span>
+      </div>
+      <div class="shot-card">
+        <img src="../docs/screenshots/student_login.png" alt="Student Login Screen" />
+        <span>Student Portal — Password &amp; FaceID Option</span>
+      </div>
+      <div class="shot-card">
+        <img src="../docs/screenshots/student_register.png" alt="Student Registration Screen" />
+        <span>Student Portal — Registration + Face &amp; Voice</span>
+      </div>
+    </div>
+  </section>
+
+  <section id="workflow" class="section">
+    <h2 class="section-title">How Plick Works</h2>
+    <p class="section-sub">Separate, streamlined flows for Teachers and Students.</p>
+
+    <div class="grid">
+      <div class="card">
+        <span class="card-badge">Teacher Flow</span>
+        <h3>1. Create Subject &amp; Slots</h3>
+        <p>Create a subject for a class &amp; section, attach Day Order timings, and share the QR code with students.</p>
+      </div>
+      <div class="card">
+        <span class="card-badge">Teacher Flow</span>
+        <h3>2. Scan &amp; Verify</h3>
+        <p>Pick today's scheduled slot, run Face or Voice scan via RQ worker, tweak anyone manually, and bulk-save.</p>
+      </div>
+      <div class="card">
+        <span class="card-badge">Student Flow</span>
+        <h3>3. FaceID &amp; Track Stats</h3>
+        <p>Register with FaceID + Voice, scan the QR link to auto-enroll, log in with FaceID, and view attendance %.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    Created 🫣 by Shantnu · Plick AI Attendance
+  </footer>
+</body>
+</html>

@@ -20,6 +20,14 @@
 
 ---
 
+## Screenshots
+
+| Home Portal | Teacher Login | Student Login | Student Registration |
+| :---: | :---: | :---: | :---: |
+| ![Home](docs/screenshots/home.png) | ![Teacher Login](docs/screenshots/teacher_login.png) | ![Student Login](docs/screenshots/student_login.png) | ![Student Register](docs/screenshots/student_register.png) |
+
+---
+
 ## System Design & How Everything Connects
 
 ```mermaid
