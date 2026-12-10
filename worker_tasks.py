@@ -1,17 +1,21 @@
 import io
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
 from src.database.db import find_student_by_face, get_student_by_username
 from src.pipelines.face_pipeline import get_face_embedding, match_face, predict_attendance
 from src.pipelines.voice_pipeline import get_voice_embedding, is_audio_valid, process_bulk_audio
 
 
+# decode image bytes with EXIF orientation fix (used by face jobs)
+def _bytes_to_rgb(photo_bytes):
+    img = ImageOps.exif_transpose(Image.open(io.BytesIO(photo_bytes))).convert("RGB")
+    return np.array(img)
+
+
 # background job for classroom photo scan (run by rq worker)
 def run_face_scan_job(photo_bytes_list, student_class, section, subject_id):
-    images = [
-        np.array(Image.open(io.BytesIO(b)).convert("RGB")) for b in photo_bytes_list
-    ]
+    images = [_bytes_to_rgb(b) for b in photo_bytes_list]
     return predict_attendance(images, student_class, section, subject_id)
 
 
@@ -22,17 +26,22 @@ def run_voice_scan_job(audio_bytes, student_class, section, subject_id):
 
 # background job for student faceid login (run by rq worker)
 def run_faceid_login_job(photo_bytes):
-    img = np.array(Image.open(io.BytesIO(photo_bytes)).convert("RGB"))
+    img = _bytes_to_rgb(photo_bytes)
     faces = get_face_embedding(img)
     if len(faces) == 0:
-        return "warn", "Face not found."
+        return "warn", "Face not found. Ensure good lighting and face the camera."
     if len(faces) > 1:
-        return "warn", "Multiple faces found."
+        return "warn", "Multiple faces found. Only one person should be in frame."
 
     candidates = find_student_by_face(faces[0])
-    student = match_face(candidates)
+    student = match_face(candidates, threshold=0.62)
     if not student:
-        return "not_found", "Face not recognized! You might be a new student."
+        if not candidates:
+            return "not_found", "Face not recognized! No matching student found."
+        best_dist = candidates[0]["distance"]
+        if best_dist <= 0.62 and len(candidates) > 1:
+            return "not_found", f"Ambiguous match (distance {best_dist:.2f}) — duplicate face account detected."
+        return "not_found", f"Face not recognized! Closest distance: {best_dist:.2f} (max allowed: 0.62)."
 
     full_student = get_student_by_username(student["username"]) or student
     return "ok", full_student
@@ -40,7 +49,7 @@ def run_faceid_login_job(photo_bytes):
 
 # background job to extract 1 student face embedding (run by rq worker)
 def run_face_embed_job(photo_bytes):
-    img = np.array(Image.open(io.BytesIO(photo_bytes)).convert("RGB"))
+    img = _bytes_to_rgb(photo_bytes)
     faces = get_face_embedding(img)
     if len(faces) != 1:
         return False, "Please show exactly 1 face in the photo."

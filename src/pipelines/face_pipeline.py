@@ -41,7 +41,7 @@ def get_face_embedding(image_np):
 
 
 # accept closest match if under threshold and not tied (used in predict_attendance, faceid)
-def match_face(candidates, threshold=0.55):
+def match_face(candidates, threshold=0.62):
     if not candidates:
         return None
     best = candidates[0]
