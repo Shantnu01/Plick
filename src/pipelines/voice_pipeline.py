@@ -66,7 +66,7 @@ def get_voice_embedding(audio_bytes):
 
 
 # split non-silent speech chunks with a 300ms silence bridge (used in process_bulk_audio)
-def split_speech_segments(samples, sr, min_sec=1.2, energy_thresh=0.015, max_silence_sec=0.3):
+def split_speech_segments(samples, sr, min_sec=0.8, energy_thresh=0.005, max_silence_sec=0.3):
     win = int(sr * 0.1)  # 100ms chunks
     if win <= 0:
         return []
@@ -96,7 +96,7 @@ def split_speech_segments(samples, sr, min_sec=1.2, energy_thresh=0.015, max_sil
 
 
 # batch match all speakers in a class voice recording (used in teacher_screen.py)
-def process_bulk_audio(audio_bytes, student_class, section, subject_id, threshold=0.38):
+def process_bulk_audio(audio_bytes, student_class, section, subject_id, threshold=0.50):
     try:
         samples, sr = sf.read(io.BytesIO(audio_bytes), dtype="float32")
         if samples.ndim > 1:
@@ -104,7 +104,10 @@ def process_bulk_audio(audio_bytes, student_class, section, subject_id, threshol
 
         chunks = split_speech_segments(samples, sr)
         if not chunks:
-            return []
+            if len(samples) >= int(sr * 0.3):
+                chunks = [samples]  # fallback to full clip if mic volume was low
+            else:
+                return []
 
         embeddings = [embed_samples(chunk, sr) for chunk in chunks]
         rows = find_class_students_by_voice(embeddings, student_class, section, subject_id)
