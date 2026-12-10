@@ -14,6 +14,7 @@ from src.components.dialog_share_subject import share_subject_dialog
 from src.components.dialog_voice_attendance import voice_attendance_dialog
 from src.database.teacher_db import (
     add_subject_slot,
+    delete_subject_slot,
     get_attendance_for_subject,
     get_attendance_records,
     get_enrolled_students,
@@ -21,6 +22,7 @@ from src.database.teacher_db import (
     get_teacher_slots_by_day,
     get_teacher_subjects,
     save_attendance_bulk,
+    update_subject_slot,
 )
 from utils.queue import enqueue_job,get_job_status
 from worker_tasks import run_face_scan_job,run_voice_scan_job
@@ -306,9 +308,36 @@ def teacher_tab_manage_subjects():
             ("📅", "Schedule", slot_text),
         ]
 
-        def share_btn(s=sub):
+        def share_btn(s=sub, s_slots=slots):
             if st.button(f"Share Code: {s['code']}", key=f"share_{s['subject_id']}", icon=":material/share:", type="secondary", width="stretch"):
                 share_subject_dialog(s["name"], s["code"])
+            if s_slots:
+                with st.expander("Edit / Delete Timings"):
+                    for sl in s_slots:
+                        c1, c2, c3, c4 = st.columns([2, 2, 1, 1], vertical_alignment="bottom")
+                        with c1:
+                            new_day = st.selectbox("Day", [1, 2, 3, 4, 5, 6], index=int(sl["day_order"]) - 1, key=f"day_{sl['slot_id']}")
+                        with c2:
+                            try:
+                                parsed_t = datetime.strptime(sl["time_slot"], "%I:%M %p").time()
+                            except Exception:
+                                parsed_t = time(9, 0)
+                            new_time = st.time_input("Time", value=parsed_t, key=f"time_{sl['slot_id']}")
+                        with c3:
+                            if st.button("Save", key=f"upd_slot_{sl['slot_id']}", type="primary", width="stretch"):
+                                ok, res = update_subject_slot(sl["slot_id"], new_day, new_time.strftime("%I:%M %p"))
+                                if ok:
+                                    st.success("Updated!")
+                                    st.rerun()
+                                else:
+                                    st.error(res)
+                        with c4:
+                            if st.button("Del", key=f"del_slot_{sl['slot_id']}", type="tertiary", width="stretch"):
+                                ok, res = delete_subject_slot(sl["slot_id"])
+                                if ok:
+                                    st.rerun()
+                                else:
+                                    st.error(res)
 
         subject_card(
             name=sub["name"],

@@ -114,6 +114,24 @@ def create_student(
     return _create_user(record)
 
 
+def _add_subject_to_student(student_id, subject_id):
+    stu_res = (
+        supabase.table("students")
+        .select("subject_ids")
+        .eq("student_id", student_id)
+        .maybe_single()
+        .execute()
+    )
+    current_ids = (stu_res.data or {}).get("subject_ids") or []
+    if subject_id in current_ids:
+        return False, "Already enrolled in this subject."
+
+    updated_ids = current_ids + [subject_id]
+    supabase.table("students").update({"subject_ids": updated_ids}).eq("student_id", student_id).execute()
+    get_student_subjects.clear()
+    return True, updated_ids
+
+
 # enroll a student into a subject by code, checking class & section (used in dialog_enroll.py, dialog_auto_enroll.py)
 def enroll_student_by_code(student_id, student_class, section, code):
     try:
@@ -131,23 +149,36 @@ def enroll_student_by_code(student_id, student_class, section, code):
         if not sub:
             return False, "No matching subject found for your class and section."
 
-        stu_res = (
-            supabase.table("students")
-            .select("subject_ids")
-            .eq("student_id", student_id)
-            .maybe_single()
-            .execute()
-        )
-        current_ids = (stu_res.data or {}).get("subject_ids") or []
-        if sub["subject_id"] in current_ids:
-            return False, "Already enrolled in this subject."
-
-        updated_ids = current_ids + [sub["subject_id"]]
-        supabase.table("students").update({"subject_ids": updated_ids}).eq("student_id", student_id).execute()
-        get_student_subjects.clear()
-        return True, updated_ids
+        return _add_subject_to_student(student_id, sub["subject_id"])
     except Exception as e:
         return False, handle_db_error(e, "Enroll subject")
+
+
+# enroll a student directly by subject_id (used in student_screen.py)
+def enroll_student_by_id(student_id, subject_id):
+    try:
+        return _add_subject_to_student(student_id, subject_id)
+    except Exception as e:
+        return False, handle_db_error(e, "Enroll subject")
+
+
+# get all subjects offered for the student's class and section (used in student_screen.py)
+@st.cache_data(ttl=30)
+def get_available_subjects(student_class, section):
+    if student_class is None or not section:
+        return []
+    try:
+        res = (
+            supabase.table("subjects")
+            .select("*, teachers(name), subject_slots(day_order, time_slot)")
+            .eq("class", student_class)
+            .eq("section", section)
+            .execute()
+        )
+        return res.data or []
+    except Exception as e:
+        print(handle_db_error(e, "Fetch available subjects"))
+        return []
 
 
 # get all subjects a student is enrolled in (used in student_screen.py)

@@ -60,6 +60,33 @@ def add_subject_slot(subject_id, day_order, time_slot):
         return False, handle_db_error(e, "Add subject slot")
 
 
+# update an existing slot's day_order and time_slot (used in screens/teacher_screen.py)
+def update_subject_slot(slot_id, day_order, time_slot):
+    try:
+        res = (
+            supabase.table("subject_slots")
+            .update({"day_order": int(day_order), "time_slot": str(time_slot).strip()})
+            .eq("slot_id", slot_id)
+            .execute()
+        )
+        get_teacher_subjects.clear()
+        get_teacher_slots_by_day.clear()
+        return True, res.data or []
+    except Exception as e:
+        return False, handle_db_error(e, "Update subject slot")
+
+
+# delete an existing slot (used in screens/teacher_screen.py)
+def delete_subject_slot(slot_id):
+    try:
+        supabase.table("subject_slots").delete().eq("slot_id", slot_id).execute()
+        get_teacher_subjects.clear()
+        get_teacher_slots_by_day.clear()
+        return True, "Slot deleted."
+    except Exception as e:
+        return False, handle_db_error(e, "Delete subject slot")
+
+
 # get all subjects for a teacher with their slots (used in screens/teacher_screen.py)
 @st.cache_data(ttl=60)
 def get_teacher_subjects(teacher_id):

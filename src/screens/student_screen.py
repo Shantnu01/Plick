@@ -13,6 +13,8 @@ from src.components.dialog_enroll import enroll_subject_dialog
 
 from src.components.subject_card import subject_card
 from src.database.db import (
+    enroll_student_by_id,
+    get_available_subjects,
     get_student_attendance,
     get_student_subjects,
     save_student_embedding,
@@ -97,16 +99,26 @@ def student_dashboard():
     if "current_student_tab" not in st.session_state:
         st.session_state.current_student_tab = "subjects"
 
-    t1, t2 = st.columns(2)
+    t1, t2, t3, t4 = st.columns(4)
     with t1:
         b1 = "primary" if st.session_state.current_student_tab == "subjects" else "tertiary"
-        if st.button("My Subjects & Attendance", type=b1, width="stretch", icon=":material/book_ribbon:"):
+        if st.button("My Subjects", type=b1, width="stretch", icon=":material/book_ribbon:"):
             st.session_state.current_student_tab = "subjects"
             st.rerun()
     with t2:
-        b2 = "primary" if st.session_state.current_student_tab == "biometrics" else "tertiary"
-        if st.button("Update Face & Voice", type=b2, width="stretch", icon=":material/face:"):
+        b2 = "primary" if st.session_state.current_student_tab == "browse" else "tertiary"
+        if st.button("Browse Subjects", type=b2, width="stretch", icon=":material/explore:"):
+            st.session_state.current_student_tab = "browse"
+            st.rerun()
+    with t3:
+        b3 = "primary" if st.session_state.current_student_tab == "biometrics" else "tertiary"
+        if st.button("Face & Voice", type=b3, width="stretch", icon=":material/face:"):
             st.session_state.current_student_tab = "biometrics"
+            st.rerun()
+    with t4:
+        b4 = "primary" if st.session_state.current_student_tab == "profile" else "tertiary"
+        if st.button("My Profile", type=b4, width="stretch", icon=":material/person:"):
+            st.session_state.current_student_tab = "profile"
             st.rerun()
 
     st.divider()
@@ -116,8 +128,12 @@ def student_dashboard():
 
     if st.session_state.current_student_tab == "subjects":
         student_tab_subjects(student)
-    else:
+    elif st.session_state.current_student_tab == "browse":
+        student_tab_browse_subjects(student)
+    elif st.session_state.current_student_tab == "biometrics":
         student_tab_biometrics(student)
+    else:
+        student_tab_profile(student)
 
     footer_dashboard()
 
@@ -164,6 +180,56 @@ def student_tab_subjects(student):
         ]
         df = pd.DataFrame(rows).sort_values(by="Date", ascending=False)
         st.dataframe(df, width="stretch", hide_index=True)
+
+
+def student_tab_browse_subjects(student):
+    st.header(f"Subjects for Class {student.get('class', '-')}-{student.get('section', '-')}")
+    available = get_available_subjects(student.get("class"), student.get("section"))
+
+    if not available:
+        st.info("No subjects found for your class and section yet.")
+        return
+
+    enrolled_ids = set(student.get("subject_ids") or [])
+    for sub in available:
+        teacher_name = (sub.get("teachers") or {}).get("name", "-")
+        slots = sub.get("subject_slots") or []
+        slot_text = ", ".join(f"Day {sl['day_order']} ({sl['time_slot']})" for sl in slots) or "No slots yet"
+        stats = [
+            ("👨‍🏫", "Teacher", teacher_name),
+            ("📅", "Schedule", slot_text),
+        ]
+
+        is_enrolled = sub["subject_id"] in enrolled_ids
+
+        def join_btn(s=sub, joined=is_enrolled):
+            if joined:
+                st.button("Enrolled ✅", key=f"joined_{s['subject_id']}", disabled=True, width="stretch")
+            else:
+                if st.button("Join Subject", key=f"join_{s['subject_id']}", type="primary", icon=":material/add:", width="stretch"):
+                    ok, res = enroll_student_by_id(student["student_id"], s["subject_id"])
+                    if ok:
+                        st.session_state["student_data"]["subject_ids"] = res
+                        st.success(f"Joined {s['name']}!")
+                        st.rerun()
+                    else:
+                        st.error(res)
+
+        subject_card(name=sub["name"], code=sub["code"], section=sub["section"], stats=stats, footer_callback=join_btn)
+
+
+def student_tab_profile(student):
+    st.header("My Profile")
+    with st.container(border=True):
+        c1, c2 = st.columns(2)
+        with c1:
+            st.metric("Name", student.get("name", "-"))
+            st.metric("Class", student.get("class", "-"))
+            st.metric("Roll No / ID", student.get("roll_no") or student.get("student_id", "-"))
+        with c2:
+            st.metric("Username", student.get("username", "-"))
+            st.metric("Section", student.get("section", "-"))
+            st.metric("Enrolled Subjects", len(student.get("subject_ids") or []))
 
 
 def student_tab_biometrics(student):
