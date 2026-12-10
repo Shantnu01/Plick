@@ -440,19 +440,29 @@ def teacher_tab_take_attendance():
         job_id = st.session_state.get(job_key)
         if not job_id:
             continue
+        polls_key = f"{job_key}_polls"
         status, found_ids = get_job_status(job_id)
         if status == "running":
-            with st.spinner(f"Scanning {label} in background..."):
-                pytime.sleep(1)
-                st.rerun()
+            polls = st.session_state.get(polls_key, 0) + 1
+            if polls > 5:
+                st.session_state.pop(job_key, None)
+                st.session_state.pop(polls_key, None)
+                st.error(f"{label.capitalize()} scan timed out. Please try again.")
+            else:
+                st.session_state[polls_key] = polls
+                with st.spinner(f"Scanning {label} in background... ({polls}/5)"):
+                    pytime.sleep(2)
+                    st.rerun()
         elif status == "done":
             st.session_state.pop(job_key, None)
+            st.session_state.pop(polls_key, None)
             present_set.update(found_ids or [])
             st.session_state.pop(editor_key, None)
             st.session_state["scan_remark"] = f"Matched {len(found_ids or [])} student(s) by {label}."
             st.rerun()
         else:
             st.session_state.pop(job_key, None)
+            st.session_state.pop(polls_key, None)
             st.error(f"{label.capitalize()} scan failed. Check your worker terminal.")
      
  

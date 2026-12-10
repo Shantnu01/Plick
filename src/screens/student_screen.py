@@ -45,12 +45,21 @@ def _poll_student_task(job_key, spinner_text):
     job_id = st.session_state.get(job_key)
     if not job_id:
         return None
+    polls_key = f"{job_key}_polls"
     status, result = get_job_status(job_id)
     if status == "running":
-        with st.spinner(spinner_text):
-            time.sleep(1)
+        polls = st.session_state.get(polls_key, 0) + 1
+        if polls > 5:
+            st.session_state.pop(job_key, None)
+            st.session_state.pop(polls_key, None)
+            st.error("Background task timed out. Please try again.")
+            return None
+        st.session_state[polls_key] = polls
+        with st.spinner(f"{spinner_text} ({polls}/5)"):
+            time.sleep(2)
             st.rerun()
     st.session_state.pop(job_key, None)
+    st.session_state.pop(polls_key, None)
     if status == "done":
         return result
     st.error("Background task failed. Check your worker terminal.")
