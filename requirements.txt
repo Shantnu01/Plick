@@ -1,26 +1,15 @@
-numpy 
+numpy
 pandas
-
-# face rec
-scikit-learn
-dlib-bin
-
-# to get face embeddin
-git+https://github.com/ageitgey/face_recognition_models
-
-setuptools<70.0.0 #used to install package from github
-
-
-
+streamlit
 supabase
 bcrypt
-
-segno #used to genrate QR
-pillow #used for preprocessing of image 
-
-streamlit
-
-
-
-librosa  #for preprocessing of the voice
-resemblyzer #used for genrate embedding mostly
+pydantic
+pillow
+segno
+onnxruntime
+opencv-python-headless
+insightface
+sherpa-onnx
+soundfile
+redis
+rq
