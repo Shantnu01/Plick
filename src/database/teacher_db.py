@@ -1,3 +1,6 @@
+import secrets
+import string
+
 from pydantic import ValidationError
 import streamlit as st
 
@@ -29,13 +32,29 @@ def create_teacher(username: str, password: str, name: str) -> tuple[bool, dict 
     return _create_user(record)
 
 
-# create a subject for a teacher (used in screens/teacher_screen.py)
-def create_subject(teacher_id, name, code, student_class, section):
+# generate a unique 6-character alphanumeric subject code
+def generate_unique_subject_code(length: int = 6) -> str:
+    alphabet = string.ascii_uppercase + string.digits
+    for _ in range(20):
+        code = "".join(secrets.choice(alphabet) for _ in range(length))
+        res = supabase.table("subjects").select("subject_id").eq("code", code).execute()
+        if not res.data:
+            return code
+    raise RuntimeError("Could not generate a unique subject code. Please try again.")
+
+
+# create a subject for a teacher (used in components/dialog_create_subject.py)
+def create_subject(teacher_id, name, student_class, section, code=None):
     try:
+        clean_code = code.strip().upper() if code else generate_unique_subject_code()
+        existing = supabase.table("subjects").select("subject_id").eq("code", clean_code).execute()
+        if existing.data:
+            return False, "Subject code already exists."
+
         res = supabase.table("subjects").insert({
             "teacher_id": teacher_id,
             "name": name.strip(),
-            "code": code.strip().upper(),
+            "code": clean_code,
             "class": int(student_class),
             "section": section.strip().upper(),
         }).execute()
@@ -45,9 +64,34 @@ def create_subject(teacher_id, name, code, student_class, section):
         return False, handle_db_error(e, "Create subject")
 
 
+# check if the teacher already has a slot at the same day_order and time_slot
+def _has_slot_conflict(teacher_id, day_order, time_slot, exclude_slot_id=None) -> bool:
+    if not teacher_id:
+        return False
+    res = (
+        supabase.table("subject_slots")
+        .select("slot_id, subjects!inner(teacher_id)")
+        .eq("day_order", int(day_order))
+        .eq("time_slot", str(time_slot).strip())
+        .eq("subjects.teacher_id", teacher_id)
+        .execute()
+    )
+    rows = res.data or []
+    if exclude_slot_id is not None:
+        rows = [r for r in rows if r["slot_id"] != exclude_slot_id]
+    return len(rows) > 0
+
+
 # add a day_order + time_slot to an existing subject (used in screens/teacher_screen.py)
-def add_subject_slot(subject_id, day_order, time_slot):
+def add_subject_slot(subject_id, day_order, time_slot, teacher_id=None):
     try:
+        if teacher_id is None:
+            sub_res = supabase.table("subjects").select("teacher_id").eq("subject_id", subject_id).limit(1).execute()
+            teacher_id = sub_res.data[0]["teacher_id"] if sub_res.data else None
+
+        if _has_slot_conflict(teacher_id, day_order, time_slot):
+            return False, "A slot is already booked at this day order and time."
+
         res = supabase.table("subject_slots").insert({
             "subject_id": subject_id,
             "day_order": int(day_order),
@@ -61,8 +105,21 @@ def add_subject_slot(subject_id, day_order, time_slot):
 
 
 # update an existing slot's day_order and time_slot (used in screens/teacher_screen.py)
-def update_subject_slot(slot_id, day_order, time_slot):
+def update_subject_slot(slot_id, day_order, time_slot, teacher_id=None):
     try:
+        if teacher_id is None:
+            sl_res = (
+                supabase.table("subject_slots")
+                .select("subjects(teacher_id)")
+                .eq("slot_id", slot_id)
+                .limit(1)
+                .execute()
+            )
+            teacher_id = sl_res.data[0]["subjects"]["teacher_id"] if sl_res.data else None
+
+        if _has_slot_conflict(teacher_id, day_order, time_slot, exclude_slot_id=slot_id):
+            return False, "Another slot is already booked at this day order and time."
+
         res = (
             supabase.table("subject_slots")
             .update({"day_order": int(day_order), "time_slot": str(time_slot).strip()})

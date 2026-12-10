@@ -6,20 +6,22 @@ from src.database.teacher_db import create_subject
 @st.dialog("Create New Subject")
 def create_subject_dialog(teacher_id):
     name = st.text_input("Subject Name", placeholder="Mathematics")
-    code = st.text_input("Subject Code", placeholder="MATH101")
     c1, c2 = st.columns(2)
     with c1:
         student_class = st.number_input("Class", min_value=1, max_value=12, step=1)
     with c2:
         section = st.text_input("Section", placeholder="A")
 
+    st.caption("A unique 6-character subject code will be generated automatically.")
+
     if st.button("Create Subject", type="primary", width="stretch"):
-        if not name.strip() or not code.strip() or not section.strip():
-            st.error("All fields are required.")
+        if not name.strip() or not section.strip():
+            st.error("Subject name and section are required.")
         else:
-            ok, res = create_subject(teacher_id, name, code, int(student_class), section)
+            ok, res = create_subject(teacher_id, name, int(student_class), section)
             if ok:
-                st.success("Subject Created!")
+                created_code = res[0]["code"] if res else ""
+                st.success(f"Subject Created! Code: {created_code}")
                 st.rerun()
             else:
                 st.error(res)

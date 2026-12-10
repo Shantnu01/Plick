@@ -256,6 +256,19 @@ def teacher_screen_register():
         footer_dashboard()
 
 
+CLASS_HOURS = [
+    "06:00 AM - 07:00 AM",
+    "07:00 AM - 08:00 AM",
+    "08:00 AM - 09:00 AM",
+    "09:00 AM - 10:00 AM",
+    "10:00 AM - 11:00 AM",
+    "11:00 AM - 12:00 PM",
+    "12:00 PM - 01:00 PM",
+    "01:00 PM - 02:00 PM",
+    "02:00 PM - 03:00 PM",
+]
+
+
 def teacher_tab_manage_subjects():
     data = st.session_state.teacher_data
     teacher_id = data["teacher_id"]
@@ -271,26 +284,40 @@ def teacher_tab_manage_subjects():
     if subjects:
         st.divider()
         st.subheader("Add Class Timing (Day Order & Time)")
-        with st.form("add_slot_form"):
-            c1, c2, c3 = st.columns(3)
-            with c1:
-                picked = st.selectbox(
-                    "Subject",
-                    subjects,
-                    format_func=lambda s: f"{s['name']} ({s['class']}-{s['section']})",
-                )
-            with c2:
-                day_order = st.selectbox("Day Order", [1, 2, 3, 4, 5, 6])
-            with c3:
-                time_slot = st.time_input("Time Slot")
+        c1, c2, c3 = st.columns(3)
+        with c1:
+            picked = st.selectbox(
+                "Subject",
+                subjects,
+                format_func=lambda s: f"{s['name']} ({s['class']}-{s['section']})",
+                key="add_slot_subject",
+            )
+        with c2:
+            day_order = st.selectbox("Day Order", [1, 2, 3, 4, 5, 6], key="add_slot_day")
 
-            if st.form_submit_button("Add Slot", type="secondary"):
-                ok, res = add_subject_slot(picked["subject_id"], day_order, time_slot.strftime("%I:%M %p"))
-                if ok:
-                    st.success("Slot Added")
-                    st.rerun()
-                else:
-                    st.error(res)
+        # show only empty 1-hour slots (6 AM - 3 PM) for the selected day order
+        taken_slots = {
+            sl["time_slot"]
+            for s in subjects
+            for sl in (s.get("subject_slots") or [])
+            if int(sl["day_order"]) == int(day_order)
+        }
+        empty_slots = [h for h in CLASS_HOURS if h not in taken_slots]
+
+        with c3:
+            if empty_slots:
+                time_slot = st.selectbox("Empty Time Slot", empty_slots, key="add_slot_time")
+            else:
+                st.warning("All 6 AM - 3 PM slots are booked.")
+                time_slot = None
+
+        if st.button("Add Slot", type="secondary", disabled=not empty_slots):
+            ok, res = add_subject_slot(picked["subject_id"], day_order, time_slot, teacher_id=teacher_id)
+            if ok:
+                st.success("Slot Added")
+                st.rerun()
+            else:
+                st.error(res)
 
     st.divider()
     st.subheader("Your Subjects")
@@ -318,14 +345,16 @@ def teacher_tab_manage_subjects():
                         with c1:
                             new_day = st.selectbox("Day", [1, 2, 3, 4, 5, 6], index=int(sl["day_order"]) - 1, key=f"day_{sl['slot_id']}")
                         with c2:
-                            try:
-                                parsed_t = datetime.strptime(sl["time_slot"], "%I:%M %p").time()
-                            except Exception:
-                                parsed_t = time(9, 0)
-                            new_time = st.time_input("Time", value=parsed_t, key=f"time_{sl['slot_id']}")
+                            slot_options = CLASS_HOURS if sl["time_slot"] in CLASS_HOURS else [sl["time_slot"]] + CLASS_HOURS
+                            new_time = st.selectbox(
+                                "Time",
+                                slot_options,
+                                index=slot_options.index(sl["time_slot"]),
+                                key=f"time_{sl['slot_id']}",
+                            )
                         with c3:
                             if st.button("Save", key=f"upd_slot_{sl['slot_id']}", type="primary", width="stretch"):
-                                ok, res = update_subject_slot(sl["slot_id"], new_day, new_time.strftime("%I:%M %p"))
+                                ok, res = update_subject_slot(sl["slot_id"], new_day, new_time, teacher_id=teacher_id)
                                 if ok:
                                     st.success("Updated!")
                                     st.rerun()
