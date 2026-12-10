@@ -5,5 +5,4 @@
 __pycache__
 venv/
 models/
-.streamlit/
 .streamlit/secrets.toml
