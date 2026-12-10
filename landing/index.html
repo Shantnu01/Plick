@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Plick — AI Classroom Attendance</title>
+  <title>Plick — Smart Classroom Attendance</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Climate+Crisis:YEAR@1979&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
@@ -84,7 +84,7 @@
       opacity: 0.8;
     }
 
-    /* Buttons matching base_layout.py */
+    /* Buttons */
     .btn {
       display: inline-flex;
       align-items: center;
@@ -145,7 +145,7 @@
     }
 
     .hero p {
-      max-width: 680px;
+      max-width: 660px;
       margin: 0 auto 2rem;
       font-size: 1.2rem;
       color: var(--lavender);
@@ -236,7 +236,7 @@
       max-width: 1120px;
       margin: 0 auto;
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
       gap: 1.75rem;
     }
 
@@ -280,9 +280,9 @@
     </a>
     <div class="nav-links">
       <a href="#features">Features</a>
-      <a href="#screenshots">Screenshots</a>
-      <a href="#workflow">Workflow</a>
-      <a class="btn btn-secondary" href="https://github.com/Shantnu01/Plick" target="_blank" rel="noopener">GitHub Repo</a>
+      <a href="#screenshots">Inside the App</a>
+      <a href="#workflow">How It Works</a>
+      <a class="btn btn-secondary" href="http://localhost:8501" target="_blank" rel="noopener">Open Plick App ↗</a>
     </div>
   </nav>
 
@@ -290,111 +290,112 @@
     <img class="logo" src="https://cdn-icons-png.flaticon.com/512/2784/2784445.png" alt="Plick Logo" />
     <h1>PLICK</h1>
     <p>
-      AI-powered classroom attendance built with Streamlit, Supabase (pgvector), Redis (RQ),
-      and lightweight ONNX models for FaceID &amp; Voice roll calls.
+      Attendance in seconds — not minutes. Snap a classroom photo, run a quick voice roll call,
+      or adjust anyone manually in one clean dashboard for teachers and students.
     </p>
     <div class="hero-actions">
-      <a class="btn btn-light" href="#screenshots">View Live Screenshots</a>
-      <a class="btn btn-secondary" href="https://github.com/Shantnu01/Plick" target="_blank" rel="noopener">Explore Source Code</a>
+      <a class="btn btn-light" href="http://localhost:8501" target="_blank" rel="noopener">Launch Plick App ↗</a>
+      <a class="btn btn-secondary" href="#screenshots">See App Dashboards</a>
+      <a class="btn btn-tertiary" href="https://github.com/Shantnu01/Plick" target="_blank" rel="noopener">GitHub Repo</a>
     </div>
   </header>
 
   <section id="features" class="section">
-    <h2 class="section-title">Built for Real Classrooms</h2>
-    <p class="section-sub">Fast, lightweight ONNX inference paired with PostgreSQL vector search and background queuing.</p>
+    <h2 class="section-title">Why Teachers &amp; Students Love Plick</h2>
+    <p class="section-sub">Built to make daily classroom roll calls effortless, accurate, and fair.</p>
 
     <div class="grid">
       <div class="card">
-        <span class="card-badge">FaceID · 512D ONNX</span>
-        <h3>InsightFace Classroom Scan</h3>
-        <p>Uses InsightFace <code>buffalo_sc</code> to detect multiple faces across up to 5 classroom photos and match them in 1 batch <code>pgvector</code> call.</p>
+        <span class="card-badge">📸 Photo Attendance</span>
+        <h3>Snap a Photo, Mark Everyone</h3>
+        <p>Upload or capture classroom photos and let Plick recognize enrolled students in seconds — even in large groups.</p>
       </div>
 
       <div class="card">
-        <span class="card-badge">Voice · 256D ONNX</span>
-        <h3>Speaker Roll Call</h3>
-        <p>Powered by <code>sherpa-onnx</code> (WeSpeaker) with silence trimming and pause-bridging chunking — zero PyTorch overhead.</p>
+        <span class="card-badge">🎙️ Voice Roll Call</span>
+        <h3>Attendance by Voice</h3>
+        <p>Prefer roll call by voice? Record a quick class audio clip and Plick automatically matches each student's voice.</p>
       </div>
 
       <div class="card">
-        <span class="card-badge">Scheduling &amp; QR</span>
-        <h3>Day Order &amp; Auto-Enroll</h3>
-        <p>Teachers assign Day Order (1–6) and time slots without duplicating subjects, and share QR join links (<code>?join=CODE</code>) via <code>segno</code>.</p>
+        <span class="card-badge">📱 Instant QR Join</span>
+        <h3>One-Scan Class Enrollment</h3>
+        <p>Teachers share a subject code or QR link. Students scan it once, log in, and join the class immediately.</p>
       </div>
 
       <div class="card">
-        <span class="card-badge">Audit Safe</span>
-        <h3>Manual Override &amp; 5 AM–4 AM Lock</h3>
-        <p>Teachers verify and toggle attendance inside <code>st.data_editor</code>, locked automatically after 4:00 AM next day at both UI and DB trigger levels.</p>
+        <span class="card-badge">✏️ Manual Control</span>
+        <h3>Edit Before You Save</h3>
+        <p>Review the live checklist after any scan and toggle any student Present or Absent before saving the final record.</p>
       </div>
 
       <div class="card">
-        <span class="card-badge">Scale Ready</span>
-        <h3>Redis Rate Limit &amp; RQ Queue</h3>
-        <p>Sliding-window rate limiting on login/scans plus background <code>RQ</code> workers so heavy AI inference never freezes the UI.</p>
+        <span class="card-badge">🔒 Fair &amp; Tamper-Safe</span>
+        <h3>Automatic Daily Lock</h3>
+        <p>Attendance stays editable from 5:00 AM until 4:00 AM the next morning, then locks automatically to keep records honest.</p>
       </div>
 
       <div class="card">
-        <span class="card-badge">Security</span>
-        <h3>Pydantic v2 &amp; Bcrypt</h3>
-        <p>Strict input validation, salted <code>bcrypt</code> hashes, 30-minute session inactivity timeout, and sanitized database error messages.</p>
+        <span class="card-badge">📊 Live Tracking</span>
+        <h3>Clear Attendance Stats</h3>
+        <p>Students log in with FaceID or password to check their attendance percentage, class history, and enrolled subjects anytime.</p>
       </div>
     </div>
   </section>
 
   <section id="screenshots" class="screenshots-wrap">
-    <h2 class="section-title">Actual App Screenshots</h2>
-    <p class="section-sub">Captured directly from the running Plick Streamlit application.</p>
+    <h2 class="section-title">Inside Plick</h2>
+    <p class="section-sub">Real views from the Teacher and Student dashboards.</p>
 
     <div class="shots-grid">
       <div class="shot-card">
-        <img src="../docs/screenshots/home.png" alt="Plick Home Screen" />
-        <span>Home — Role Selection Portal</span>
+        <img src="../docs/screenshots/teacher_attendance.png" alt="Teacher Take Attendance Dashboard" />
+        <span>Teacher — Take Attendance (Photo, Voice &amp; Manual)</span>
       </div>
       <div class="shot-card">
-        <img src="../docs/screenshots/teacher_login.png" alt="Teacher Login Screen" />
-        <span>Teacher Portal — Password Login</span>
+        <img src="../docs/screenshots/teacher_subjects.png" alt="Teacher Manage Subjects Dashboard" />
+        <span>Teacher — Manage Subjects, Timings &amp; QR Share</span>
       </div>
       <div class="shot-card">
-        <img src="../docs/screenshots/teacher_register.png" alt="Teacher Registration Screen" />
-        <span>Teacher Portal — Profile Registration</span>
+        <img src="../docs/screenshots/teacher_records.png" alt="Teacher Attendance Records Dashboard" />
+        <span>Teacher — Filter &amp; Review Attendance Records</span>
       </div>
       <div class="shot-card">
-        <img src="../docs/screenshots/student_login.png" alt="Student Login Screen" />
-        <span>Student Portal — Password &amp; FaceID Option</span>
+        <img src="../docs/screenshots/student_dashboard.png" alt="Student Subjects and Attendance Dashboard" />
+        <span>Student — My Subjects &amp; Attendance Percentage</span>
       </div>
       <div class="shot-card">
-        <img src="../docs/screenshots/student_register.png" alt="Student Registration Screen" />
-        <span>Student Portal — Registration + Face &amp; Voice</span>
+        <img src="../docs/screenshots/student_biometrics.png" alt="Student Update Face and Voice" />
+        <span>Student — Update FaceID &amp; Voice Anytime</span>
       </div>
     </div>
   </section>
 
   <section id="workflow" class="section">
-    <h2 class="section-title">How Plick Works</h2>
-    <p class="section-sub">Separate, streamlined flows for Teachers and Students.</p>
+    <h2 class="section-title">How It Works in 3 Simple Steps</h2>
+    <p class="section-sub">Get your whole class up and running in under two minutes.</p>
 
     <div class="grid">
       <div class="card">
-        <span class="card-badge">Teacher Flow</span>
-        <h3>1. Create Subject &amp; Slots</h3>
-        <p>Create a subject for a class &amp; section, attach Day Order timings, and share the QR code with students.</p>
+        <span class="card-badge">Step 1</span>
+        <h3>Set Up Your Subjects</h3>
+        <p>Teachers create subjects for each class &amp; section, add Day Order timings, and share the QR code with students.</p>
       </div>
       <div class="card">
-        <span class="card-badge">Teacher Flow</span>
-        <h3>2. Scan &amp; Verify</h3>
-        <p>Pick today's scheduled slot, run Face or Voice scan via RQ worker, tweak anyone manually, and bulk-save.</p>
+        <span class="card-badge">Step 2</span>
+        <h3>Students Join Once</h3>
+        <p>Students register with a quick photo and voice clip, scan the class QR code, and they're ready for every session.</p>
       </div>
       <div class="card">
-        <span class="card-badge">Student Flow</span>
-        <h3>3. FaceID &amp; Track Stats</h3>
-        <p>Register with FaceID + Voice, scan the QR link to auto-enroll, log in with FaceID, and view attendance %.</p>
+        <span class="card-badge">Step 3</span>
+        <h3>Scan, Review &amp; Save</h3>
+        <p>Open today's class, scan by photo or voice, tweak anyone manually if needed, and save in one click.</p>
       </div>
     </div>
   </section>
 
   <footer>
-    Created 🫣 by Shantnu · Plick AI Attendance
+    Created 🫣 by Shantnu · <a href="http://localhost:8501" target="_blank" rel="noopener" style="color: #E0E3FF; text-decoration: underline;">Open Plick App</a>
   </footer>
 </body>
 </html>

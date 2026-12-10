@@ -22,9 +22,9 @@
 
 ## Screenshots
 
-| Home Portal | Teacher Login | Student Login | Student Registration |
+| Teacher Take Attendance | Teacher Manage Subjects | Student Dashboard | Student Update Biometrics |
 | :---: | :---: | :---: | :---: |
-| ![Home](docs/screenshots/home.png) | ![Teacher Login](docs/screenshots/teacher_login.png) | ![Student Login](docs/screenshots/student_login.png) | ![Student Register](docs/screenshots/student_register.png) |
+| ![Take Attendance](docs/screenshots/teacher_attendance.png) | ![Manage Subjects](docs/screenshots/teacher_subjects.png) | ![Student Dashboard](docs/screenshots/student_dashboard.png) | ![Student Biometrics](docs/screenshots/student_biometrics.png) |
 
 ---
 

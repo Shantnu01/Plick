@@ -323,7 +323,7 @@ def can_edit_attendance(att_date):
     end = datetime.combine(att_date + timedelta(days=1), time(4, 0))
     return start <= datetime.now() <= end
 
-async def teacher_tab_take_attendance():
+def teacher_tab_take_attendance():
     data=st.session_state.teacher_data
     teacher_id=data["teacher_id"]
 
