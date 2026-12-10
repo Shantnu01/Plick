@@ -1,5 +1,6 @@
 import streamlit as st
 from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
 from src.components.header import header_dashboard
 from src.ui.base_layout import style_background_dashboard,style_base_layout
 import io
@@ -318,10 +319,14 @@ def teacher_tab_manage_subjects():
         )
 
 
+def now_ist():
+    return datetime.now(ZoneInfo("Asia/Kolkata")).replace(tzinfo=None)
+
+
 def can_edit_attendance(att_date):
     start = datetime.combine(att_date, time(5, 0))
     end = datetime.combine(att_date + timedelta(days=1), time(4, 0))
-    return start <= datetime.now() <= end
+    return start <= now_ist() <= end
 
 def teacher_tab_take_attendance():
     data=st.session_state.teacher_data
@@ -332,7 +337,7 @@ def teacher_tab_take_attendance():
     c1,c2 = st.columns(2)
 
     with c1:
-        att_date = datetime.now().date()
+        att_date = now_ist().date()
         st.write(f"**Date:** {att_date}")
     with c2:
         day_order=st.selectbox("Day Order",[1,2,3,4,5,6])
