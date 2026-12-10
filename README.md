@@ -20,15 +20,6 @@
 
 ---
 
-## Screenshots
-> Add your screenshots inside `docs/screenshots/` and they will render automatically below.
-
-| Home & Role Selection | Teacher Take Attendance | Student FaceID Login |
-| :---: | :---: | :---: |
-| ![Home](docs/screenshots/home.png) | ![Teacher](docs/screenshots/teacher_attendance.png) | ![FaceID](docs/screenshots/student_faceid.png) |
-
----
-
 ## System Design & How Everything Connects
 
 ```mermaid
