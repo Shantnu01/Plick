@@ -1,5 +1,3 @@
-# dlib is lib gives recognitization models for face detection tools and open recognition -> dlib uses resnet based model
-import dlib
 import numpy as np
 from PIL import Image
 from insightface.app import FaceAnalysis
@@ -30,7 +28,7 @@ def resize_image(image_np, max_width=1280):
     return np.array(img)
 
 
-# get 128d embeddings for all faces in a photo (used in predict_attendance, faceid)
+# get 512d embeddings for all faces in a photo (used in predict_attendance, faceid)
 def get_face_embedding(image_np):
     image_np = resize_image(image_np)
     bgr=image_np[:,:,::-1] #insightFace excepts bgr
