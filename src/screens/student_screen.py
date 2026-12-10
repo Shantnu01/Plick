@@ -8,20 +8,53 @@ from src.components.footer import footer_dashboard
 from src.components.header import header_dashboard
 import pandas as pd
 
+from src.components.dialog_auto_enroll import auto_enroll_dialog
 from src.components.dialog_enroll import enroll_subject_dialog
 
 from src.components.subject_card import subject_card
 from src.database.db import (
-    find_student_by_face,
     get_student_attendance,
-    get_student_by_username,
     get_student_subjects,
     save_student_embedding,
     save_student_voice_embedding,
 )
-from src.pipelines.face_pipeline import get_face_embedding, match_face
-from src.pipelines.voice_pipeline import get_voice_embedding, is_audio_valid
 from src.ui.base_layout import style_background_dashboard, style_base_layout
+from utils.queue import enqueue_job, get_job_status
+from utils.rate_limit import allow_request
+from worker_tasks import (
+    run_face_embed_job,
+    run_faceid_login_job,
+    run_student_biometrics_job,
+    run_voice_embed_job,
+)
+
+
+# enqueue on RQ when Redis is configured, else run directly as fallback
+def _run_student_task(job_key, spinner_text, func, *args):
+    if not st.session_state.get(job_key):
+        job_id = enqueue_job(func, *args)
+        if not job_id:
+            with st.spinner(spinner_text):
+                return func(*args)
+        st.session_state[job_key] = job_id
+        st.rerun()
+    return None
+
+
+def _poll_student_task(job_key, spinner_text):
+    job_id = st.session_state.get(job_key)
+    if not job_id:
+        return None
+    status, result = get_job_status(job_id)
+    if status == "running":
+        with st.spinner(spinner_text):
+            time.sleep(1)
+            st.rerun()
+    st.session_state.pop(job_key, None)
+    if status == "done":
+        return result
+    st.error("Background task failed. Check your worker terminal.")
+    return None
 
 
 def student_screen():
@@ -68,6 +101,9 @@ def student_dashboard():
             st.rerun()
 
     st.divider()
+
+    if st.session_state.get("pending_join_code"):
+        auto_enroll_dialog(st.session_state["pending_join_code"])
 
     if st.session_state.current_student_tab == "subjects":
         student_tab_subjects(student)
@@ -126,27 +162,46 @@ def student_tab_biometrics(student):
 
     face_photo = st.camera_input("Update FaceID photo", key="dash_face")
     if st.button("Save New Face", type="primary", disabled=not face_photo):
-        img = np.array(Image.open(face_photo).convert("RGB"))
-        faces = get_face_embedding(img)
-        if len(faces) == 1:
-            save_student_embedding(student["username"], faces[0])
+        res = _run_student_task("active_face_upd", "Updating FaceID...", run_face_embed_job, face_photo.getvalue())
+        if res is not None:
+            ok, data = res
+            if ok:
+                save_student_embedding(student["username"], data)
+                st.success("FaceID updated!")
+            else:
+                st.error(data)
+
+    upd_face_res = _poll_student_task("active_face_upd", "Updating FaceID in background...")
+    if upd_face_res is not None:
+        ok, data = upd_face_res
+        if ok:
+            save_student_embedding(student["username"], data)
             st.success("FaceID updated!")
         else:
-            st.error("Please show exactly 1 face in the photo.")
+            st.error(data)
 
     st.divider()
 
     st.info(f'🎙️ Voice script — please say clearly: **"My name is {student["name"]}, roll number [Your Roll No], present."**')
     voice_audio = st.audio_input("Update Voice (max 10 sec)", key="dash_voice")
     if st.button("Save New Voice", type="secondary", disabled=not voice_audio):
-        voice_bytes = voice_audio.getvalue()
-        if not is_audio_valid(voice_bytes, max_seconds=10):
-            st.error("Voice recording must be 10 seconds or less.")
-        else:
-            emb = get_voice_embedding(voice_bytes)
-            if emb is not None:
-                save_student_voice_embedding(student["username"], emb)
+        res = _run_student_task("active_voice_upd", "Updating Voice...", run_voice_embed_job, voice_audio.getvalue())
+        if res is not None:
+            ok, data = res
+            if ok:
+                save_student_voice_embedding(student["username"], data)
                 st.success("Voice updated!")
+            else:
+                st.error(data)
+
+    upd_voice_res = _poll_student_task("active_voice_upd", "Updating Voice in background...")
+    if upd_voice_res is not None:
+        ok, data = upd_voice_res
+        if ok:
+            save_student_voice_embedding(student["username"], data)
+            st.success("Voice updated!")
+        else:
+            st.error(data)
 
 
 def student_screen_login():
@@ -206,34 +261,35 @@ def student_screen_faceid():
     
 
     photo_source = st.camera_input("Position your face in the center")
-    if photo_source:
-        img = np.array(Image.open(photo_source).convert("RGB"))
+    if photo_source and not st.session_state.get("active_faceid_job"):
+        if not allow_request("faceid_login", limit=10, window_sec=60):
+            st.error("Too many FaceID attempts. Please wait 1 minute.")
+        else:
+            res = _run_student_task("active_faceid_job", "AI is scanning...", run_faceid_login_job, photo_source.getvalue())
+            if res is not None:
+                st.session_state["faceid_result"] = res
 
-        with st.spinner("AI is scanning..."):
-            faces = get_face_embedding(img)
-            if len(faces) == 0:
-                st.warning("Face not found.")
-            elif len(faces) > 1:
-                st.warning("Multiple faces found.")
-            else:
-                candidates = find_student_by_face(faces[0])
-                student = match_face(candidates)
+    polled = _poll_student_task("active_faceid_job", "AI is scanning in background...")
+    if polled is not None:
+        st.session_state["faceid_result"] = polled
 
-                if student:
-                    st.session_state["is_logged_in"] = True
-                    st.session_state["user_role"] = "student"
-                    st.session_state["student_data"] = student
-                    st.toast(f"Welcome back, {student['name']}!")
-                    
-                    full_student = get_student_by_username(student["username"]) or student
-                    st.session_state["student_data"] = full_student
-                    time.sleep(1)
-                    st.rerun()
-                else:
-                    st.error("Face not recognized! You might be a new student.")
-                    if st.button("Register Instead", type="primary", icon=":material/person_add:", width="stretch", key="faceid_register_btn"):
-                        st.session_state.student_login_type = "register"
-                        st.rerun()
+    faceid_res = st.session_state.pop("faceid_result", None)
+    if faceid_res is not None:
+        kind, payload = faceid_res
+        if kind == "warn":
+            st.warning(payload)
+        elif kind == "ok":
+            st.session_state["is_logged_in"] = True
+            st.session_state["user_role"] = "student"
+            st.session_state["student_data"] = payload
+            st.toast(f"Welcome back, {payload['name']}!")
+            time.sleep(1)
+            st.rerun()
+        else:
+            st.error(payload)
+            if st.button("Register Instead", type="primary", icon=":material/person_add:", width="stretch", key="faceid_register_btn"):
+                st.session_state.student_login_type = "register"
+                st.rerun()
 
     if st.button("Login with Password", type="tertiary", icon=":material/passkey:", width="stretch"):
         st.session_state.student_login_type = "login"
@@ -283,39 +339,48 @@ def student_screen_register():
                 st.error("Please take a photo for FaceID.")
             elif not voice_audio:
                 st.error("Please record your voice.")
-            elif not is_audio_valid(voice_audio.getvalue(), max_seconds=10):
-                st.error("Voice recording must be 10 seconds or less.")
             else:
-                img = np.array(Image.open(face_photo).convert("RGB"))
-                faces = get_face_embedding(img)
+                st.session_state["reg_form_data"] = (
+                    student_username,
+                    student_name,
+                    student_pass,
+                    student_pass_confirm,
+                    int(student_class),
+                    student_section,
+                )
+                res = _run_student_task(
+                    "active_reg_job",
+                    "Processing Face & Voice...",
+                    run_student_biometrics_job,
+                    face_photo.getvalue(),
+                    voice_audio.getvalue(),
+                )
+                if res is not None:
+                    st.session_state["reg_bio_result"] = res
 
-                if len(faces) == 0:
-                    st.error("No face detected in photo. Try again.")
-                elif len(faces) > 1:
-                    st.error("Multiple faces detected. Show only 1 face.")
-                else:
-                    voice_emb = get_voice_embedding(voice_audio.getvalue())
-                    if voice_emb is None:
-                        st.error("Could not process voice recording. Try again.")
-                    else:
-                        ok, result = register_student(
-                            student_username,
-                            student_name,
-                            student_pass,
-                            student_pass_confirm,
-                            student_class=int(student_class),
-                            section=student_section,
-                        )
-                        if ok:
-                            clean_username = student_username.strip()
-                            save_student_embedding(clean_username, faces[0])
-                            save_student_voice_embedding(clean_username, voice_emb)
-                            st.success(result)
-                            st.session_state.student_login_type = "login"
-                            time.sleep(1)
-                            st.rerun()
-                        else:
-                            st.error(result)
+    polled_reg = _poll_student_task("active_reg_job", "Processing Face & Voice in background...")
+    if polled_reg is not None:
+        st.session_state["reg_bio_result"] = polled_reg
+
+    bio_res = st.session_state.pop("reg_bio_result", None)
+    if bio_res is not None:
+        ok_bio, payload = bio_res
+        if not ok_bio:
+            st.error(payload)
+        else:
+            u, n, p, cp, cls, sec = st.session_state.pop("reg_form_data")
+            ok, result = register_student(u, n, p, cp, student_class=cls, section=sec)
+            if ok:
+                face_emb, voice_emb = payload
+                clean_username = u.strip()
+                save_student_embedding(clean_username, face_emb)
+                save_student_voice_embedding(clean_username, voice_emb)
+                st.success(result)
+                st.session_state.student_login_type = "login"
+                time.sleep(1)
+                st.rerun()
+            else:
+                st.error(result)
 
     with btnc2:
         if st.button("Login Instead", type="secondary", icon=":material/passkey:", width="stretch"):

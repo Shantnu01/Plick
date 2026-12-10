@@ -32,6 +32,12 @@ def main():
   style_base_layout()
   check_session_timeout(minutes=30)
 
+  # handle QR auto-enroll links like ?join=MATH101
+  join_code = st.query_params.get("join")
+  if join_code:
+    st.session_state["pending_join_code"] = join_code
+    st.session_state["login_type"] = "student"
+
   if 'login_type' not in st.session_state:
     st.session_state['login_type']=None
 

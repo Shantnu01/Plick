@@ -2,7 +2,7 @@ from pydantic import ValidationError
 import streamlit as st
 
 from src.database.config import supabase
-from src.database.db import _create_user, check_existence
+from src.database.db import _create_user, check_existence, get_student_attendance
 from src.errors.handlers import format_validation_error, handle_db_error
 from src.schemas import UserDBCreate
 
@@ -137,9 +137,39 @@ def save_attendance_bulk(records):
             .upsert(records, on_conflict="student_id,subject_id,attendance_date,hour")
             .execute()
         )
+        get_subject_stats.clear()
+        get_attendance_records.clear()
+        get_student_attendance.clear()
         return True, res.data or []
     except Exception as e:
         return False, handle_db_error(e, "Save attendance")
+
+
+# get enrolled student count and total classes held for a subject (used in screens/teacher_screen.py)
+@st.cache_data(ttl=60)
+def get_subject_stats(subject_id, student_class, section):
+    try:
+        stu_res = (
+            supabase.table("students")
+            .select("student_id", count="exact")
+            .eq("class", student_class)
+            .eq("section", section)
+            .contains("subject_ids", [subject_id])
+            .execute()
+        )
+        total_students = stu_res.count or 0
+
+        att_res = (
+            supabase.table("attendance")
+            .select("attendance_date, hour")
+            .eq("subject_id", subject_id)
+            .execute()
+        )
+        sessions = {(r["attendance_date"], r["hour"]) for r in (att_res.data or [])}
+        return total_students, len(sessions)
+    except Exception as e:
+        print(handle_db_error(e, "Fetch subject stats"))
+        return 0, 0
 
 
 # returns attendance for that subject and slot (used in screens/teacher_screen.py)
@@ -159,12 +189,15 @@ def get_attendance_for_subject(subject_id, attendance_date, hour=1):
         return {}
 
 
+@st.cache_data(ttl=60)
 def get_attendance_records(teacher_id):
     try:
         res = (
             supabase.table("attendance")
             .select("attendance_date, is_present, subjects(name, code, class, section)")
             .eq("teacher_id", teacher_id)
+            .order("attendance_date", desc=True)
+            .limit(1000)
             .execute()
         )
         return res.data or []

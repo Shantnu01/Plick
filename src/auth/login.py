@@ -1,6 +1,10 @@
 import bcrypt
 from pydantic import ValidationError
 
+from utils.rate_limit import  allow_request
+
+
+
 from src.database.db import (
     check_existence,
     create_student,
@@ -32,6 +36,9 @@ def _register_user(
     role: str,
     data: TeacherRegisterInput | StudentRegisterInput,
 ) -> tuple[bool, str]:
+    if not allow_request(f"register:{role}:{data.username}", limit=5, window_sec=60):
+        return False, "Too many registration attempts. Please wait 1 minute."
+
     table_name = "teachers" if role == "teacher" else "students"
     if check_existence(table_name, data.username):
         return False, "Username already exists."
@@ -56,6 +63,8 @@ def _register_user(
 
 # shared login logic (used in login_teacher, login_student)
 def _login_user(role: str, data: LoginInput) -> tuple[bool, dict | str]:
+    if not allow_request(f"login:{role}:{data.username}",limit=5,window_sec=60):
+        return False,"Too , many login attempts .Please wait 1  minute."
     user = (
         get_teacher_by_username(data.username)
         if role == "teacher"

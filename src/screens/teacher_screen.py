@@ -2,26 +2,30 @@ import streamlit as st
 from datetime import datetime, time, timedelta
 from src.components.header import header_dashboard
 from src.ui.base_layout import style_background_dashboard,style_base_layout
+import io
+import time as pytime
 from src.components.footer import footer_dashboard
 from src.auth.login import login_teacher, register_teacher
 from src.components.subject_card import subject_card
+from src.components.dialog_add_photo import add_photos_dialog
+from src.components.dialog_create_subject import create_subject_dialog
 from src.components.dialog_share_subject import share_subject_dialog
+from src.components.dialog_voice_attendance import voice_attendance_dialog
 from src.database.teacher_db import (
     add_subject_slot,
-    create_subject,
     get_attendance_for_subject,
     get_attendance_records,
     get_enrolled_students,
+    get_subject_stats,
     get_teacher_slots_by_day,
     get_teacher_subjects,
     save_attendance_bulk,
 )
-
-from src.components.subject_card import subject_card
-from src.components.dialog_share_subject import share_subject_dialog
+from utils.queue import enqueue_job,get_job_status
+from worker_tasks import run_face_scan_job,run_voice_scan_job
 
 from src.pipelines.face_pipeline import predict_attendance
-from src.pipelines.voice_pipeline import is_audio_valid, process_bulk_audio
+from utils.rate_limit import allow_request
 import pandas as pd 
 
 
@@ -253,27 +257,12 @@ def teacher_tab_manage_subjects():
     data = st.session_state.teacher_data
     teacher_id = data["teacher_id"]
 
-    st.header("Manage Subjects")
-
-    with st.form("create_subject_form"):
-        c1, c2 = st.columns(2)
-        with c1:
-            name = st.text_input("Subject Name", placeholder="Mathematics")
-            student_class = st.number_input("Class", min_value=1, max_value=12, step=1)
-        with c2:
-            code = st.text_input("Subject Code", placeholder="MATH101")
-            section = st.text_input("Section", placeholder="A")
-
-        if st.form_submit_button("Create Subject", type="primary"):
-            if not name.strip() or not code.strip() or not section.strip():
-                st.error("All fields are required.")
-            else:
-                ok, res = create_subject(teacher_id, name, code, int(student_class), section)
-                if ok:
-                    st.success("Subject Created")
-                    st.rerun()
-                else:
-                    st.error(res)
+    c1, c2 = st.columns(2, vertical_alignment="center")
+    with c1:
+        st.header("Manage Subjects")
+    with c2:
+        if st.button("Create New Subject", type="primary", icon=":material/add:", width="stretch"):
+            create_subject_dialog(teacher_id)
 
     subjects = get_teacher_subjects(teacher_id)
     if subjects:
@@ -309,8 +298,10 @@ def teacher_tab_manage_subjects():
     for sub in subjects:
         slots = sub.get("subject_slots") or []
         slot_text = ", ".join(f"Day {sl['day_order']} ({sl['time_slot']})" for sl in slots) or "No slots yet"
+        total_students, total_classes = get_subject_stats(sub["subject_id"], sub["class"], sub["section"])
         stats = [
-            ("🏫", "Class", f"{sub['class']}-{sub['section']}"),
+            ("🫂", "Students", total_students),
+            ("🕰️", "Classes", total_classes),
             ("📅", "Schedule", slot_text),
         ]
 
@@ -332,7 +323,7 @@ def can_edit_attendance(att_date):
     end = datetime.combine(att_date + timedelta(days=1), time(4, 0))
     return start <= datetime.now() <= end
 
-def teacher_tab_take_attendance():
+async def teacher_tab_take_attendance():
     data=st.session_state.teacher_data
     teacher_id=data["teacher_id"]
 
@@ -378,6 +369,7 @@ def teacher_tab_take_attendance():
         st.info("No students enrolled in this class/section/subject.")
         return
     present_set = st.session_state.setdefault("present_set", set())
+    st.session_state.setdefault("attendance_images", [])
     editor_key = f"editor_{slot['slot_id']}_{att_date}"
 
     # sync any manual table edits into present_set before running a new AI scan
@@ -391,38 +383,79 @@ def teacher_tab_take_attendance():
                 else:
                     present_set.discard(sid)
 
-    # Face (cap to 5 photos, 5 MB each to avoid server overload)
-    photos = st.file_uploader("Upload class photos (max 5 photos, 5MB each)", type=["jpg", "png", "jpeg"], accept_multiple_files=True, disabled=not editable)
+    # 4-column photo gallery preview
+    if st.session_state["attendance_images"]:
+        st.subheader("Added Photos")
+        gallery = st.columns(4)
+        for idx, img in enumerate(st.session_state["attendance_images"]):
+            with gallery[idx % 4]:
+                st.image(img, caption=f"Photo {idx + 1}", width="stretch")
 
-    if st.button("Scan Faces", disabled=not editable or not photos):
-        if len(photos) > 5:
-            st.error("You can upload at most 5 photos at a time.")
-        elif any(p.size > 5 * 1024 * 1024 for p in photos):
-            st.error("Each photo must be 5 MB or smaller.")
-        else:
-            with st.spinner("Scanning faces..."):
-                sync_manual_edits()
-                images = [np.array(Image.open(p).convert("RGB")) for p in photos]
-                found_ids = predict_attendance(images, sub["class"], sub["section"], sub["subject_id"])
-                present_set.update(found_ids)
-                st.session_state.pop(editor_key, None)
-                st.session_state["scan_remark"] = f"Matched {len(found_ids)} student(s) by face."
-                st.rerun()
+    has_photos = bool(st.session_state["attendance_images"])
+    b1, b2, b3, b4 = st.columns(4)
+    with b1:
+        if st.button("Add Photos", type="primary", icon=":material/photo_prints:", disabled=not editable, width="stretch"):
+            add_photos_dialog()
+    with b2:
+        if st.button("Clear Photos", type="tertiary", icon=":material/delete:", disabled=not editable or not has_photos, width="stretch"):
+            st.session_state["attendance_images"] = []
+            st.rerun()
+    with b3:
+        if st.button("Scan Faces", type="secondary", icon=":material/analytics:", disabled=not editable or not has_photos, width="stretch"):
+            if not allow_request(f"scan:{teacher_id}", limit=10, window_sec=60):
+                st.error("Too many scan requests. Please wait 1 minute.")
+            else:
+                with st.spinner("Scanning faces..."):
+                    sync_manual_edits()
+                    photo_bytes = []
+                    for img in st.session_state["attendance_images"]:
+                        buf = io.BytesIO()
+                        img.save(buf, format="JPEG")
+                        photo_bytes.append(buf.getvalue())
 
-    # Voice (cap to 60 sec to avoid heavy cpu load)
-    audio = st.audio_input("Record class voice attendance (max 60 sec)", disabled=not editable)
-    if st.button("Scan Voice", disabled=not editable or not audio):
-        audio_bytes = audio.getvalue()
-        if not is_audio_valid(audio_bytes, max_seconds=60):
-            st.error("Voice recording must be 60 seconds or less.")
-        else:
-            with st.spinner("Scanning voice..."):
-                sync_manual_edits()
-                found_ids = process_bulk_audio(audio_bytes, sub["class"], sub["section"], sub["subject_id"])
-                present_set.update(found_ids)
-                st.session_state.pop(editor_key, None)
-                st.session_state["scan_remark"] = f"Matched {len(found_ids)} student(s) by voice."
+                    job=  enqueue_job(run_face_scan_job,
+                                     photo_bytes
+                                     ,sub["class"], 
+                                     sub["section"],
+                                     sub["subject_id"])
+                    if job:
+                        st.session_state["active_face_job"] = job
+                        st.rerun()
+                    else:
+                        images = [np.array(img) for img in st.session_state["attendance_images"]]
+                        found_ids = predict_attendance(images, sub["class"], sub["section"], sub["subject_id"])
+                    
+                        present_set.update(found_ids)
+                        st.session_state.pop(editor_key, None)
+                        st.session_state["scan_remark"] = f"Matched {len(found_ids)} student(s) by face."
+                        st.rerun()
+    with b4:
+        if st.button("Voice Scan", type="primary", icon=":material/mic:", disabled=not editable, width="stretch"):
+            sync_manual_edits()
+            voice_attendance_dialog(sub, slot, att_date, editor_key)
+
+
+    
+    for job_key, label in [("active_face_job", "face"), ("active_voice_job", "voice")]:
+        job_id = st.session_state.get(job_key)
+        if not job_id:
+            continue
+        status, found_ids = get_job_status(job_id)
+        if status == "running":
+            with st.spinner(f"Scanning {label} in background..."):
+                pytime.sleep(1)
                 st.rerun()
+        elif status == "done":
+            st.session_state.pop(job_key, None)
+            present_set.update(found_ids or [])
+            st.session_state.pop(editor_key, None)
+            st.session_state["scan_remark"] = f"Matched {len(found_ids or [])} student(s) by {label}."
+            st.rerun()
+        else:
+            st.session_state.pop(job_key, None)
+            st.error(f"{label.capitalize()} scan failed. Check your worker terminal.")
+     
+ 
 
     if st.session_state.get("scan_remark"):
         st.success(st.session_state.pop("scan_remark"))

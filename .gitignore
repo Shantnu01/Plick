@@ -2,7 +2,7 @@
 .vscode
 
 *.pyc
-__pycache__/
+__pycache__
 venv/
 models/
 .streamlit/

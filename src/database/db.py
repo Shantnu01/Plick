@@ -41,10 +41,11 @@ def get_student_by_username(username: str) -> dict | None:
     return check_existence("students", username)
 
 
-# save 128d face vector for student (used in face registration)
+# save 512d face vector for student (used in face registration)
 def save_student_embedding(username, embedding):
+    vec = embedding.tolist() if hasattr(embedding, "tolist") else list(embedding)
     supabase.table("students").update({
-        "face_embedding": embedding.tolist()
+        "face_embedding": vec
     }).eq("username", username).execute()
 
 
@@ -113,12 +114,7 @@ def create_student(
     return _create_user(record)
 
 
-def get_all_students():
-    response = supabase.table('student').select("*").execute()
-    return response.data
-
-
-# enroll a student into a subject by code, checking class & section (used in dialog_enroll.py)
+# enroll a student into a subject by code, checking class & section (used in dialog_enroll.py, dialog_auto_enroll.py)
 def enroll_student_by_code(student_id, student_class, section, code):
     try:
         clean_code = code.strip().upper()
@@ -168,12 +164,15 @@ def get_student_subjects(subject_ids):
 
 
 # get attendance history for a student (used in student_screen.py)
+@st.cache_data(ttl=60)
 def get_student_attendance(student_id):
     try:
         res = (
             supabase.table("attendance")
             .select("attendance_date, is_present, subject_id, subjects(name, code, class, section)")
             .eq("student_id", student_id)
+            .order("attendance_date", desc=True)
+            .limit(1000)
             .execute()
         )
         return res.data or []
